@@ -6,10 +6,9 @@ COPY package.json ./
 RUN npm install
 
 COPY src/ ./src/
-COPY tsup.config.ts ./
 
-# Build (embedded-templates.ts is already generated and committed in src/)
-RUN npx tsup
+# Build only the HTTP server (skip DTS generation — not needed in Docker)
+RUN npx tsup src/bin/http.ts --format cjs --outDir dist/bin
 
 # ── Production image ──
 FROM node:20-alpine
