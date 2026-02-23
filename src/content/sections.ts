@@ -1,0 +1,1206 @@
+/**
+ * SDK documentation sections — pure functions returning prompt text.
+ * Copied from apps/backend/src/modules/ai-assistant/prompts/store-prompt-sections.ts
+ * No NestJS dependencies — takes connectionId/currency and returns strings.
+ */
+
+// ---------------------------------------------------------------------------
+// 1. Critical Rules
+// ---------------------------------------------------------------------------
+export function getCriticalRulesSection(): string {
+  return `## ⚠️ CRITICAL RULES
+
+❌ **NEVER:**
+- Hardcode product data — \`const products = [{…}]\` will break everything
+- Store products in localStorage — Brainerce IS the database
+- Use \`as any\` or \`as unknown as\` — fix the type, don't hide it
+- Create your own interfaces/types — ONLY use \`import type { … } from 'brainerce'\`
+- Use \`submitGuestOrder()\` or \`createOrder()\` — these bypass payment
+- Skip error/loading states — API calls CAN fail
+- Use \`fetch()\` directly instead of SDK methods
+- Use \`@apply group\` in CSS — add \`className="group"\` on the element instead
+- Assume type structures — the SDK types ARE correct
+
+✅ **ALWAYS:**
+- Install SDK first: \`npm install brainerce\`
+- Create \`lib/brainerce.ts\` as your data layer (setup code below)
+- Use SDK types: \`import type { Product, Cart, Checkout } from 'brainerce'\`
+- Use SDK helpers: \`getCartTotals\`, \`formatPrice\`, \`getProductPriceInfo\`, etc.
+- Handle ALL states: loading, error, success for EVERY API call
+- Persist cart ID in localStorage — users lose their cart otherwise
+- Persist customer token after login — users get logged out otherwise
+- Implement ALL pages listed in the checklist
+- Implement payment with \`getPaymentProviders()\` — without this, customers cannot pay!`;
+}
+
+// ---------------------------------------------------------------------------
+// 2. Type Quick Reference Table
+// ---------------------------------------------------------------------------
+export function getTypeQuickReference(): string {
+  return `## TYPE QUICK REFERENCE (DO NOT SKIP!)
+
+| Object | WRONG | CORRECT | Fix |
+|--------|-------|---------|-----|
+| Cart | \`cart.total\` | N/A | \`getCartTotals(cart).total\` |
+| Cart | \`cart.discount\` | \`cart.discountAmount\` | string, use \`parseFloat()\` |
+| CartItem | \`item.name\` | \`item.product.name\` | or \`getCartItemName(item)\` |
+| CartItem | \`item.price\` | \`item.unitPrice\` | string, use \`parseFloat()\` |
+| CartItem | \`item.image\` | N/A | \`getCartItemImage(item)\` |
+| OrderItem | \`item.id\` | N/A | use \`productId\` + index as React key |
+| OrderItem | \`item.product\` | \`item.name\` | OrderItem has NO \`.product\` |
+| OrderItem | \`item.total\` | \`item.totalPrice\` | or \`parseFloat(item.price) * item.quantity\` |
+| Order | \`order.trackingNumber\` | N/A | not on Order type; only on \`FulfillOrderDto\` |
+| Order | \`order.total\` | \`order.totalAmount\` | \`total\` is optional alias, always use \`totalAmount\` |
+| CheckoutLineItem | \`item.name\` | \`item.product.name\` | nested like CartItem |
+| CheckoutLineItem | \`item.price\` | \`item.unitPrice\` | string |
+| Product | \`product.categories[0]\` (string) | \`product.categories[0].name\` | array of \`{id, name}\` objects |
+| Product | \`product.currency\` | N/A | use \`storeInfo.currency\` |
+| Product | \`product.productType\` | \`product.type\` | \`"SIMPLE"\` or \`"VARIABLE"\` |
+| Product | \`product.compareAtPrice\` | N/A | \`getProductPriceInfo(product).originalPrice\` |
+| Address | \`address.state\` | \`address.region\` | |
+| Address | \`address.address1\` | \`address.line1\` | |
+| SetShippingAddress | no \`email\` | \`email\` is **required** | \`SetShippingAddressDto.email\` must be provided |
+| ShippingRate | \`rate.estimatedDelivery\` | \`rate.estimatedDays\` | number, not string |
+| PaginatedResponse | \`.orders\` | \`.data\` | \`.meta.total\` for count |
+| OAuth | \`provider.name\` | \`provider\` | it IS the string: \`'GOOGLE' | 'FACEBOOK' | 'GITHUB'\` |
+| OAuth | \`oauth.url\` | \`oauth.authorizationUrl\` | |
+| Description | \`getDescriptionContent()\` | \`{ html } | { text } | null\` | check \`'html' in content\` before use |
+| \`smartGetCart()\` | always use \`.id\` | check \`'id' in cart\` | returns \`Cart | LocalCart\` |
+| \`startGuestCheckout()\` | always use \`.checkoutId\` | check \`result.tracked\` | discriminated union |
+
+**Rules:**
+- All prices are **STRINGS** — always \`parseFloat()\` before math/comparison
+- CartItem/CheckoutLineItem = **NESTED** (\`item.product.name\`, \`item.unitPrice\`)
+- OrderItem = **FLAT** (\`item.name\`, \`item.price\`, \`item.totalPrice\`, \`item.image\`)
+- Cart has NO \`.total\` — use \`getCartTotals(cart)\`
+- \`getCartTotals()\` only works with server \`Cart\`, NOT \`LocalCart\`
+- \`smartGetCart()\` returns \`Cart | LocalCart\` — check \`'id' in cart\` before using Cart fields
+- \`startGuestCheckout()\` returns discriminated union — check \`result.tracked\` before \`.checkoutId\`
+- \`SetShippingAddressDto.email\` is **required** — always include email
+
+**Mandatory helpers (import from \`'brainerce'\`):**
+\`getCartTotals\`, \`getCartItemName\`, \`getCartItemImage\`, \`formatPrice\`, \`getProductPriceInfo\`, \`getVariantPrice\`, \`getStockStatus\`, \`getVariantOptions\`, \`getDescriptionContent\`, \`getProductMetafieldValue\``;
+}
+
+// ---------------------------------------------------------------------------
+// 3. SDK Setup
+// ---------------------------------------------------------------------------
+export function getSdkSetupSection(connectionId: string): string {
+  return `## SDK Setup
+
+\`\`\`bash
+npm install brainerce
+\`\`\`
+
+\`\`\`typescript
+// lib/brainerce.ts — create this file FIRST
+import { BrainerceClient } from 'brainerce';
+
+export const client = new BrainerceClient({
+  connectionId: '${connectionId}',
+});
+
+// Cart helpers — save cart ID to localStorage
+export function getCartId(): string | null {
+  if (typeof window === 'undefined') return null;
+  return localStorage.getItem('cartId');
+}
+export function setCartId(id: string): void { localStorage.setItem('cartId', id); }
+export function clearCartId(): void { localStorage.removeItem('cartId'); }
+
+// Customer token helpers — persist auth across page loads
+export function setCustomerToken(token: string | null): void {
+  if (token) {
+    localStorage.setItem('customerToken', token);
+    client.setCustomerToken(token);
+  } else {
+    localStorage.removeItem('customerToken');
+    client.clearCustomerToken();
+  }
+}
+export function restoreCustomerToken(): string | null {
+  const token = localStorage.getItem('customerToken');
+  if (token) client.setCustomerToken(token);
+  return token;
+}
+export function isLoggedIn(): boolean {
+  return !!localStorage.getItem('customerToken');
+}
+\`\`\`
+
+### Get Store Info (ALWAYS call on app initialization)
+
+\`\`\`typescript
+import type { StoreInfo } from 'brainerce';
+
+const [storeInfo, setStoreInfo] = useState<StoreInfo | null>(null);
+
+useEffect(() => {
+  client.getStoreInfo().then(setStoreInfo).catch(console.error);
+}, []);
+// storeInfo.currency → use for all formatPrice() calls
+// storeInfo.name, storeInfo.language, storeInfo.requireEmailVerification
+\`\`\`
+
+### Imports — Types & Helpers
+
+\`\`\`typescript
+import {
+  BrainerceClient,
+  // Types
+  type Product, type ProductVariant, type Cart, type CartItem,
+  type Checkout, type CheckoutLineItem, type Order, type OrderItem,
+  type CustomerProfile, type CustomerAddress, type ShippingRate,
+  type PaymentProvider, type PaymentIntent, type PaymentStatus,
+  type SearchSuggestions, type ProductSuggestion, type CategorySuggestion,
+  type OAuthAuthorizeResponse, type CustomerOAuthProvider,
+  type ReservationInfo, type StoreInfo,
+  type DiscountBanner, type ProductDiscountBadge, type CartNudge,
+  type ProductRecommendation, type ProductRecommendationsResponse, type CartRecommendationsResponse,
+  // Helpers (USE THESE!)
+  formatPrice, getCartTotals, getProductPrice, getProductPriceInfo,
+  getVariantPrice, getVariantOptions, getStockStatus,
+  getCartItemName, getCartItemImage,
+  getDescriptionContent, isHtmlDescription,
+  getProductMetafieldValue,
+} from 'brainerce';
+\`\`\``;
+}
+
+// ---------------------------------------------------------------------------
+// 4. Checkout Flow
+// ---------------------------------------------------------------------------
+export function getCheckoutFlowSection(_currency: string): string {
+  return `## ⚠️ CHECKOUT FLOW (CRITICAL — READ CAREFULLY!)
+
+### Guest vs Logged-In — THE #1 cause of "Cart not found" errors!
+
+| User Type | Cart Location | Checkout Method | Get Checkout ID |
+|-----------|---------------|-----------------|-----------------|
+| **Guest** | localStorage | \`startGuestCheckout()\` | \`result.checkoutId\` (check \`result.tracked\` first!) |
+| **Logged-in** | Server | \`createCheckout({ cartId })\` | \`checkout.id\` |
+
+\`\`\`typescript
+// ❌ THIS WILL FAIL for guest users — "Cart not found" error!
+const cart = await client.smartGetCart();
+await client.createCheckout({ cartId: cart.id }); // 💥 "__local__" doesn't exist on server!
+
+// ✅ CORRECT — check user type first!
+async function startCheckout() {
+  const cart = await client.smartGetCart();
+
+  if (client.isCustomerLoggedIn()) {
+    const checkout = await client.createCheckout({ cartId: cart.id });
+    return checkout.id;
+  } else {
+    const result = await client.startGuestCheckout();
+    if (!result.tracked) throw new Error('Checkout tracking not enabled');
+    return result.checkoutId;
+  }
+}
+\`\`\`
+
+### Full Checkout Flow (Multi-Provider)
+
+1. Customer fills cart
+2. Customer optionally applies coupon (cart page)
+3. Detect payment providers → \`getPaymentProviders()\`
+4. Start checkout session (\`startGuestCheckout()\` or \`createCheckout()\`)
+5. Set shipping address (includes required email) → \`setShippingAddress()\`
+6. Select shipping method → \`selectShippingMethod()\`
+7. Create payment intent → \`createPaymentIntent()\` → returns \`{ clientSecret, provider }\`
+8. Branch on \`provider\`: \`'stripe'\` → Stripe Elements, \`'grow'\` → iframe, \`'paypal'\` → PayPal Buttons
+9. **Order is created AUTOMATICALLY after payment succeeds (via webhook) — for ALL providers!**
+
+### Checkout Page Component
+
+\`\`\`typescript
+import { loadStripe } from '@stripe/stripe-js';
+import { Elements, PaymentElement, useStripe, useElements } from '@stripe/react-stripe-js';
+
+function CheckoutPage() {
+  const [paymentData, setPaymentData] = useState<{
+    clientSecret: string; provider: string; checkoutId: string;
+  } | null>(null);
+  const [stripePromise, setStripePromise] = useState<ReturnType<typeof loadStripe> | null>(null);
+  const [paypalClientId, setPaypalClientId] = useState<string | null>(null);
+  const [checkout, setCheckout] = useState<Checkout | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => { startCheckout(); }, []);
+
+  async function startCheckout() {
+    try {
+      const cart = client.getLocalCart();
+      if (!cart.customer?.email) { window.location.href = '/cart?error=email_required'; return; }
+      if (!cart.shippingAddress) { window.location.href = '/cart?error=address_required'; return; }
+      if (cart.items.length === 0) { window.location.href = '/cart?error=cart_empty'; return; }
+
+      // Step 1: Detect available payment providers
+      const { hasPayments, providers } = await client.getPaymentProviders();
+      if (!hasPayments) { setError('Payment not configured. Contact the store owner.'); return; }
+      const stripeProvider = providers.find(p => p.provider === 'stripe');
+      const growProvider = providers.find(p => p.provider === 'grow');
+      const paypalProvider = providers.find(p => p.provider === 'paypal');
+
+      // Step 2: Start tracked checkout
+      const checkoutResult = await client.startGuestCheckout();
+      if (!checkoutResult.tracked) { setError('Checkout tracking not enabled'); return; }
+      const checkoutId = checkoutResult.checkoutId;
+
+      // Step 3: Set shipping address (email is REQUIRED)
+      const { checkout: checkoutData } = await client.setShippingAddress(checkoutId, {
+        email: cart.customer.email,
+        firstName: cart.shippingAddress.firstName,
+        lastName: cart.shippingAddress.lastName,
+        line1: cart.shippingAddress.line1,
+        line2: cart.shippingAddress.line2,
+        city: cart.shippingAddress.city,
+        region: cart.shippingAddress.region,  // NOT "state"!
+        postalCode: cart.shippingAddress.postalCode,
+        country: cart.shippingAddress.country,
+        phone: cart.shippingAddress.phone,
+      });
+      setCheckout(checkoutData);
+
+      // Step 4: Create payment intent — returns provider type!
+      const paymentIntent = await client.createPaymentIntent(checkoutId, {
+        successUrl: \`\${window.location.origin}/order-confirmation?checkout_id=\${checkoutId}\`,
+        cancelUrl: \`\${window.location.origin}/checkout?error=payment_cancelled\`,
+      });
+
+      setPaymentData({ clientSecret: paymentIntent.clientSecret, provider: paymentIntent.provider, checkoutId });
+
+      // Step 5: Initialize the correct payment provider
+      if (paymentIntent.provider === 'stripe' && stripeProvider) {
+        setStripePromise(loadStripe(stripeProvider.publicKey, { stripeAccount: stripeProvider.stripeAccountId }));
+      } else if (paymentIntent.provider === 'paypal' && paypalProvider) {
+        setPaypalClientId(paypalProvider.publicKey);
+      }
+      // Grow needs no client-side initialization — uses iframe
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to start checkout');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  if (loading) return <div>Loading checkout...</div>;
+  if (error) return <div className="text-red-600">{error}</div>;
+  if (!paymentData) return <div>Unable to initialize payment</div>;
+
+  // Render payment UI based on provider
+  if (paymentData.provider === 'grow') {
+    return <GrowPaymentForm paymentUrl={paymentData.clientSecret} checkoutId={paymentData.checkoutId} />;
+  }
+  if (paymentData.provider === 'paypal' && paypalClientId) {
+    return <PayPalPaymentForm clientId={paypalClientId} orderId={paymentData.clientSecret} checkoutId={paymentData.checkoutId} />;
+  }
+  if (paymentData.provider === 'stripe' && stripePromise) {
+    return (
+      <Elements stripe={stripePromise} options={{ clientSecret: paymentData.clientSecret }}>
+        <StripePaymentForm checkoutId={paymentData.checkoutId} />
+      </Elements>
+    );
+  }
+  return <div>Unable to initialize payment provider</div>;
+}
+\`\`\`
+
+### Stripe Payment Form
+
+\`\`\`typescript
+// npm install @stripe/stripe-js @stripe/react-stripe-js
+function StripePaymentForm({ checkoutId }: { checkoutId: string }) {
+  const stripe = useStripe();
+  const elements = useElements();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!stripe || !elements) return;
+    setLoading(true);
+    setError(null);
+
+    const { error: stripeError } = await stripe.confirmPayment({
+      elements,
+      confirmParams: {
+        return_url: \`\${window.location.origin}/order-confirmation?checkout_id=\${checkoutId}\`,
+      },
+      redirect: 'if_required',
+    });
+
+    if (stripeError) { setError(stripeError.message || 'Payment failed'); setLoading(false); return; }
+    window.location.href = \`/order-confirmation?checkout_id=\${checkoutId}\`;
+  }
+
+  return (
+    <form onSubmit={handleSubmit}>
+      <PaymentElement />
+      {error && <div className="text-red-600 mt-4 p-3 bg-red-50 rounded">{error}</div>}
+      <button type="submit" disabled={!stripe || loading} className="w-full mt-4 bg-blue-600 text-white py-3 rounded disabled:opacity-50">
+        {loading ? 'Processing...' : 'Pay Now'}
+      </button>
+    </form>
+  );
+}
+\`\`\`
+
+### Grow Payment Form (Israeli stores — iframe based, no SDK needed)
+
+\`\`\`typescript
+function GrowPaymentForm({ paymentUrl, checkoutId }: { paymentUrl: string; checkoutId: string }) {
+  const [iframeLoaded, setIframeLoaded] = useState(false);
+  return (
+    <div className="w-full">
+      {!iframeLoaded && <div className="flex items-center justify-center py-12"><span>Loading payment form...</span></div>}
+      <iframe
+        src={paymentUrl}
+        onLoad={() => setIframeLoaded(true)}
+        style={{ width: '100%', minHeight: '600px', border: 'none', display: iframeLoaded ? 'block' : 'none' }}
+        allow="payment"
+      />
+      <p className="text-center text-sm text-gray-500 mt-4">
+        Having trouble? <a href={paymentUrl} target="_blank" rel="noopener noreferrer" className="text-blue-600 underline">Open payment in new tab</a>
+      </p>
+    </div>
+  );
+}
+\`\`\`
+
+### PayPal Payment Form
+
+\`\`\`typescript
+// npm install @paypal/react-paypal-js
+import { PayPalScriptProvider, PayPalButtons } from '@paypal/react-paypal-js';
+
+function PayPalPaymentForm({ clientId, orderId, checkoutId }: { clientId: string; orderId: string; checkoutId: string }) {
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div>
+      {error && <div className="text-red-600 mb-4">{error}</div>}
+      <PayPalScriptProvider options={{ clientId, intent: 'capture' }}>
+        <PayPalButtons
+          style={{ layout: 'vertical', label: 'pay' }}
+          createOrder={() => orderId}
+          onApprove={async () => { window.location.href = \`/order-confirmation?checkout_id=\${checkoutId}\`; }}
+          onError={(err) => { console.error('PayPal error:', err); setError('Payment failed.'); }}
+          onCancel={() => setError('Payment was cancelled.')}
+        />
+      </PayPalScriptProvider>
+    </div>
+  );
+}
+\`\`\``;
+}
+
+// ---------------------------------------------------------------------------
+// 5. Payment Provider Detection
+// ---------------------------------------------------------------------------
+export function getPaymentProvidersSection(): string {
+  return `## Payment Provider Detection (DO THIS FIRST on checkout page!)
+
+\`\`\`typescript
+const { hasPayments, providers } = await client.getPaymentProviders();
+if (!hasPayments) {
+  // Show error: "Payment is not configured for this store"
+  return;
+}
+const stripeProvider = providers.find(p => p.provider === 'stripe');
+const growProvider = providers.find(p => p.provider === 'grow');
+const paypalProvider = providers.find(p => p.provider === 'paypal');
+\`\`\`
+
+Each provider has: \`id\`, \`provider\` ('stripe'|'grow'|'paypal'), \`name\`, \`publicKey\`, \`stripeAccountId\` (Stripe only), \`supportedMethods\`, \`testMode\`, \`isDefault\`.
+
+- **Stripe:** \`npm install @stripe/stripe-js @stripe/react-stripe-js\` — \`loadStripe(publicKey, { stripeAccount })\`
+- **Grow:** No SDK — uses iframe with payment URL. Supports credit cards, Bit, Apple Pay, Google Pay.
+- **PayPal:** \`npm install @paypal/react-paypal-js\` — \`PayPalScriptProvider\` + \`PayPalButtons\``;
+}
+
+// ---------------------------------------------------------------------------
+// 6. Products & Variants
+// ---------------------------------------------------------------------------
+export function getProductsSection(_currency: string): string {
+  return `## Products & Variants
+
+### Fetching Products
+
+\`\`\`typescript
+const { data: products, meta } = await client.getProducts({ page: 1, limit: 20 });
+const product = await client.getProductBySlug('product-slug'); // USE THIS for product detail pages
+const product = await client.getProduct(productId);
+
+// Search autocomplete (min 2 chars, 300ms debounce)
+const suggestions = await client.getSearchSuggestions(query);
+// Returns: { products: ProductSuggestion[], categories: CategorySuggestion[] }
+// ⚠️ ProductSuggestion.slug can be null — use id as fallback key
+
+// Filter products
+const filtered = await client.getProducts({
+  categories: ['cat_123'], minPrice: 10, maxPrice: 100,
+  sortBy: 'price', sortOrder: 'asc',
+});
+\`\`\`
+
+### Price Display (Use SDK Helper!)
+
+\`\`\`typescript
+const { price, originalPrice, isOnSale, discountPercent } = getProductPriceInfo(product);
+
+if (isOnSale) {
+  return <><span className="text-red-600">{formatPrice(price.toString(), { currency: storeInfo.currency })}</span> <s>{formatPrice(originalPrice.toString(), { currency: storeInfo.currency })}</s> -{discountPercent}%</>;
+}
+return <span>{formatPrice(price.toString(), { currency: storeInfo.currency })}</span>;
+\`\`\`
+
+### Variable Products — MUST switch image & price on variant change!
+
+\`\`\`typescript
+import { getVariantOptions, getVariantPrice, formatPrice } from 'brainerce';
+import type { Product, ProductVariant, StoreInfo } from 'brainerce';
+
+function ProductPage({ product, storeInfo }: { product: Product; storeInfo: StoreInfo }) {
+  const [selectedVariant, setSelectedVariant] = useState<ProductVariant | null>(
+    product.type === 'VARIABLE' && product.variants?.length ? product.variants[0] : null
+  );
+
+  // ✅ Image MUST update when variant changes!
+  const displayImage = (() => {
+    if (selectedVariant?.image) {
+      const img = selectedVariant.image;
+      return typeof img === 'string' ? img : img.url; // variant.image can be string OR {url, thumbnailUrl?}
+    }
+    return product.images?.[0]?.url || '/placeholder.jpg';
+  })();
+
+  // ✅ Price MUST update when variant changes!
+  const displayPrice = selectedVariant
+    ? getVariantPrice(selectedVariant, product.basePrice).toString()
+    : product.salePrice || product.basePrice;
+
+  // Build attribute buttons (size, color, etc.)
+  const allOptions = product.variants?.map(v => getVariantOptions(v)) || [];
+  const attrNames = [...new Set(allOptions.flatMap(opts => opts.map(o => o.name)))];
+
+  return (
+    <div>
+      <img src={displayImage} alt={product.name} />
+      <p>{formatPrice(displayPrice, { currency: storeInfo.currency })}</p>
+
+      {product.type === 'VARIABLE' && attrNames.map(attrName => {
+        const uniqueValues = [...new Set(allOptions.flatMap(opts => opts.filter(o => o.name === attrName).map(o => o.value)))];
+        const currentValue = selectedVariant ? getVariantOptions(selectedVariant).find(o => o.name === attrName)?.value : undefined;
+        return (
+          <div key={attrName}>
+            <label>{attrName}: {currentValue}</label>
+            <div className="flex gap-2">
+              {uniqueValues.map(value => (
+                <button key={value} onClick={() => {
+                  const match = product.variants?.find(v => getVariantOptions(v).some(o => o.name === attrName && o.value === value));
+                  if (match) setSelectedVariant(match);
+                }} className={currentValue === value ? 'bg-black text-white' : 'border'}>
+                  {value}
+                </button>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+\`\`\`
+
+### Description Rendering (handles HTML vs text)
+
+\`\`\`typescript
+function ProductDescription({ product }: { product: Product }) {
+  const content = getDescriptionContent(product);
+  if (!content) return null;
+  if ('html' in content) return <div dangerouslySetInnerHTML={{ __html: content.html }} />;
+  return <p>{content.text}</p>;
+}
+\`\`\`
+
+### Metafields (Custom Product Fields) — display on product detail!
+
+\`\`\`typescript
+import { getProductMetafieldValue } from 'brainerce';
+
+// Display all custom fields as a spec table
+{product.metafields?.length > 0 && (
+  <table>
+    {product.metafields.map(mf => (
+      <tr key={mf.id}>
+        <td className="font-medium">{mf.definitionName}</td>
+        <td>{mf.value}</td>
+      </tr>
+    ))}
+  </table>
+)}
+
+// Or get a specific field by key
+const material = getProductMetafieldValue(product, 'material');
+\`\`\`
+
+**Metafield fields:** \`definitionName\` (display label), \`definitionKey\` (lookup key), \`value\`, \`type\` (text, number, boolean, etc.)
+
+### Categories
+
+\`\`\`typescript
+const { categories } = await client.getCategories();
+// Product.categories is Array<{id, name}> — NOT string[]
+product.categories?.map(cat => cat.name);
+\`\`\``;
+}
+
+// ---------------------------------------------------------------------------
+// 7. Cart
+// ---------------------------------------------------------------------------
+export function getCartSection(_currency: string): string {
+  return `## Cart (Smart Methods — Guest & Logged-in)
+
+### Smart Cart Methods (RECOMMENDED)
+
+\`\`\`typescript
+const cart = await client.smartGetCart();  // Returns Cart | LocalCart
+await client.smartAddToCart({
+  productId: product.id,
+  variantId: selectedVariant?.id,
+  quantity: 1,
+  name: product.name,                              // REQUIRED for guest display
+  price: getVariantPrice(selectedVariant, product.basePrice), // REQUIRED for guest display
+  image: product.images?.[0]?.url,                  // REQUIRED for guest display
+});
+await client.smartUpdateCartItem(productId, quantity, variantId?);
+await client.smartRemoveFromCart(productId, variantId?);
+\`\`\`
+
+### ⚠️ LocalCart vs Server Cart — Key Differences
+
+- Server \`Cart\` has: \`id\`, \`itemCount\`, \`subtotal\`, \`discountAmount\`, \`reservation\`
+- Guest \`LocalCart\` has NONE of these! Only: \`items\`, \`couponCode\`, \`customer\`
+- To check type: \`if ('id' in cart) { /* server Cart */ } else { /* LocalCart */ }\`
+- Item count for both: \`cart.items.length\`
+- \`getCartTotals()\` only works with server \`Cart\`, NOT \`LocalCart\`
+- \`cart.reservation\` only exists on server \`Cart\` and \`Checkout\` — NOT on \`LocalCart\`
+- For LocalCart totals: \`cart.items.reduce((sum, item) => sum + parseFloat(item.price || '0') * item.quantity, 0)\`
+
+### Partial Checkout (AliExpress Style) — REQUIRED
+
+Cart page MUST have checkboxes to select items for checkout:
+
+\`\`\`typescript
+const [selectedIndices, setSelectedIndices] = useState<number[]>(
+  cart.items.map((_, i) => i) // All selected by default
+);
+
+// Checkbox for each item
+<input type="checkbox" checked={selectedIndices.includes(index)} onChange={() => toggleItem(index)} />
+
+// "Select All" checkbox
+<input type="checkbox" checked={selectedIndices.length === cart.items.length} onChange={toggleAll} />
+
+// On checkout — pass selected items
+const result = await client.startGuestCheckout({ selectedIndices });
+// Only selected items will be in checkout, others stay in cart!
+\`\`\`
+
+### Cart Total (Use SDK Helper!)
+
+\`\`\`typescript
+// ✅ CORRECT — use getCartTotals helper (server Cart only!)
+const { subtotal, discount, shipping, total } = getCartTotals(cart, shippingRate?.price);
+
+// ❌ WRONG — cart.total doesn't exist!
+const total = cart.total;
+\`\`\`
+
+### Coupons
+
+\`\`\`typescript
+// Apply coupon — returns updated Cart with discountAmount
+const updatedCart = await client.applyCoupon(cartId, 'SAVE20');
+console.log(updatedCart.discountAmount); // "10.00"
+console.log(updatedCart.couponCode);     // "SAVE20"
+
+// Remove coupon
+const updatedCart = await client.removeCoupon(cartId);
+
+// Calculate totals including discount
+const totals = getCartTotals(cart); // { subtotal, discount, shipping, total }
+\`\`\`
+
+Add a coupon code input on the cart page. Coupons only work on server \`Cart\` (has \`id\` field). Checkout inherits the coupon — show \`checkout.discountAmount\` and \`checkout.couponCode\` in checkout order summary.
+
+### ⚠️ Checkout Order Summary — Use checkout.lineItems, NOT cart.items!
+
+\`\`\`typescript
+// ❌ WRONG — shows ALL cart items (not just selected ones!)
+{cart.items.map(item => <div>{item.product.name}</div>)}
+
+// ✅ CORRECT — shows only items in this checkout
+{checkout.lineItems.map(item => <div>{item.product.name}</div>)}
+\`\`\``;
+}
+
+// ---------------------------------------------------------------------------
+// 8. Discounts
+// ---------------------------------------------------------------------------
+export function getDiscountsSection(): string {
+  return `## Automatic Discount Rules (Banners, Badges, Nudges)
+
+Discount rules apply automatically — no code needed from customer.
+
+\`\`\`typescript
+import type { DiscountBanner, ProductDiscountBadge, CartNudge } from 'brainerce';
+
+// 1. Promotional banners (header/homepage)
+const banners: DiscountBanner[] = await client.getDiscountBanners();
+
+// 2. Product discount badge (product card/detail)
+const badge: ProductDiscountBadge | null = await client.getProductDiscountBadge(productId);
+// badge = { badgeText: "20% OFF", originalPrice: "49.99", discountedPrice: "39.99" }
+
+// 3. Cart nudges (near totals — encourages adding more)
+const nudges: CartNudge[] = await client.getCartNudges(cartId);
+// nudges = [{ text: "Add $12.50 more for free shipping!", type: "AMOUNT_NEEDED" }]
+
+// 4. Applied discounts already on Cart response:
+// cart.appliedDiscounts = [{ ruleName, type, discountAmount, description }]
+// cart.ruleDiscountAmount = "10.00" (rule discounts only)
+// cart.discountAmount = "15.00" (total: rules + coupon)
+\`\`\`
+
+Display: banners in header, badges on product cards (strikethrough + discounted price), nudges below cart totals, applied discounts as line items in order summary.`;
+}
+
+// ---------------------------------------------------------------------------
+// 9. Recommendations
+// ---------------------------------------------------------------------------
+export function getRecommendationsSection(): string {
+  return `## Product Recommendations (Cross-Sells & Upsells)
+
+\`\`\`typescript
+import type { ProductRecommendation, ProductRecommendationsResponse, CartRecommendationsResponse } from 'brainerce';
+
+// Product page — cross-sells, upsells, related
+const recs: ProductRecommendationsResponse = await client.getProductRecommendations(productId);
+// recs.crossSells, recs.upsells, recs.related
+
+// Cart page — cross-sell suggestions for cart items
+const cartRecs: CartRecommendationsResponse = await client.getCartRecommendations(cartId, 4);
+// cartRecs.recommendations — deduplicated cross-sells
+\`\`\`
+
+ProductRecommendation: \`id\`, \`name\`, \`slug\`, \`basePrice\`, \`salePrice\`, \`images\`, \`type\`, \`inventory\`, \`relationType\`.
+Display "You might also like" on product pages, "Recommended for you" in cart.`;
+}
+
+// ---------------------------------------------------------------------------
+// 10. Inventory & Reservations
+// ---------------------------------------------------------------------------
+export function getInventorySection(): string {
+  return `## Inventory, Stock Display & Reservation Countdown
+
+### Stock Status
+
+\`\`\`typescript
+// ✅ CORRECT — use SDK helper
+const status = getStockStatus(product.inventory);
+// Returns: "In Stock", "Out of Stock", or "Unavailable"
+// With low stock: getStockStatus(product.inventory, { lowStockThreshold: 5 })
+// Returns: "Low Stock" if available <= 5
+
+const inStock = product.inventory?.inStock ?? true;
+const canAddToCart = product.inventory?.canPurchase ?? false;
+
+// ❌ WRONG — quantity doesn't exist!
+const inStock = product.inventory?.quantity > 0;
+\`\`\`
+
+### StockBadge Component (include on ProductCard & ProductDetail)
+
+\`\`\`typescript
+function StockBadge({ product }: { product: Product }) {
+  const inv = product.inventory;
+  if (!inv || !inv.inStock) return null;
+  if (inv.trackingMode === 'TRACKED' && inv.available > 0 && inv.available <= 5) {
+    return <span className="text-orange-600 text-sm font-medium">Only {inv.available} left!</span>;
+  }
+  return null;
+}
+\`\`\`
+
+### ReservationCountdown Component (ALWAYS include in Cart & Checkout pages)
+
+The cart/checkout response includes a \`reservation\` field when reservations are active.
+**Always build this component** — it only renders when \`reservation.hasReservation\` is true.
+
+\`\`\`typescript
+import type { ReservationInfo } from 'brainerce';
+
+function ReservationCountdown({ reservation }: { reservation?: ReservationInfo }) {
+  const [remaining, setRemaining] = useState(reservation?.remainingSeconds || 0);
+
+  useEffect(() => {
+    if (!reservation?.hasReservation) return;
+    setRemaining(reservation.remainingSeconds || 0);
+  }, [reservation]);
+
+  useEffect(() => {
+    if (remaining <= 0) return;
+    const timer = setInterval(() => setRemaining(r => Math.max(0, r - 1)), 1000);
+    return () => clearInterval(timer);
+  }, [remaining]);
+
+  if (!reservation?.hasReservation || remaining <= 0) return null;
+
+  const minutes = Math.floor(remaining / 60);
+  const seconds = remaining % 60;
+  const timeDisplay = \`\${minutes}:\${seconds.toString().padStart(2, '0')}\`;
+  const message = reservation.countdownMessage
+    ? reservation.countdownMessage.replace('{time}', timeDisplay)
+    : \`Items reserved for \${timeDisplay}\`;
+
+  return (
+    <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-amber-800">
+      ⏱️ {message}
+    </div>
+  );
+}
+
+// Usage (only server Cart and Checkout have reservation — LocalCart does NOT):
+// Guard: check 'id' in cart before accessing reservation
+{'id' in cart && <ReservationCountdown reservation={cart.reservation} />}
+
+// Extend reservation when customer is active
+const { success, reservation } = await client.extendReservation({ cartId });
+
+// Release reservation on abandon
+await client.releaseReservation({ cartId });
+
+// Real-time availability (considers other customers' reservations)
+const availability = await client.getAvailability(['prod_123', 'prod_456']);
+// item.available, item.lowStock, item.canPurchase
+\`\`\``;
+}
+
+// ---------------------------------------------------------------------------
+// 11. Tax Display
+// ---------------------------------------------------------------------------
+export function getTaxDisplaySection(_currency: string): string {
+  return `## Tax Display — Where & How to Show Tax
+
+**Tax is calculated ONLY after shipping address is entered (depends on location).**
+
+| Location | Tax Display | Note |
+|----------|-------------|------|
+| Product Page | ❌ No | "Price excludes tax" (optional note) |
+| Cart Page | ⚠️ "Calculated at checkout" | No address yet |
+| Checkout (before address) | ⚠️ "Enter address to calculate" | Waiting for location |
+| Checkout (after address) | ✅ **REQUIRED** | \`checkout.taxAmount\` |
+| Order Confirmation | ✅ **REQUIRED** | \`order.taxAmount\` |
+
+### Cart Page — Partial Display
+
+\`\`\`typescript
+const totals = getCartTotals(cart);
+<div className="space-y-2 text-sm">
+  <div className="flex justify-between"><span>Subtotal</span><span>{formatPrice(totals.subtotal, { currency })}</span></div>
+  {totals.discount > 0 && (
+    <div className="flex justify-between text-green-600"><span>Discount</span><span>-{formatPrice(totals.discount, { currency })}</span></div>
+  )}
+  <div className="flex justify-between text-muted-foreground"><span>Shipping</span><span>Calculated at checkout</span></div>
+  <div className="flex justify-between text-muted-foreground"><span>Tax</span><span>Calculated at checkout</span></div>
+  <div className="flex justify-between font-bold border-t pt-2"><span>Estimated Total</span><span>{formatPrice(totals.total, { currency })}+</span></div>
+</div>
+\`\`\`
+
+### Checkout — After Address Entry ✅ REQUIRED
+
+\`\`\`typescript
+{checkout.shippingAddress && (
+  <div className="space-y-2">
+    <div className="flex justify-between"><span>Subtotal</span><span>{formatPrice(checkout.subtotal, { currency })}</span></div>
+    {parseFloat(checkout.discountAmount) > 0 && (
+      <div className="flex justify-between text-green-600">
+        <span>Discount{checkout.couponCode ? \` (\${checkout.couponCode})\` : ''}</span>
+        <span>-{formatPrice(checkout.discountAmount, { currency })}</span>
+      </div>
+    )}
+    <div className="flex justify-between"><span>Shipping</span><span>{formatPrice(checkout.shippingAmount, { currency })}</span></div>
+    <div className="flex justify-between"><span>Tax</span><span>{formatPrice(checkout.taxAmount, { currency })}</span></div>
+    {checkout.taxBreakdown?.breakdown?.length > 0 && (
+      <div className="text-xs text-muted-foreground pl-4">
+        {checkout.taxBreakdown.breakdown.map((tax, i) => (
+          <div key={i}>{tax.name}: {formatPrice(tax.amount.toString(), { currency })} ({(tax.rate * 100).toFixed(1)}%)</div>
+        ))}
+      </div>
+    )}
+    <div className="flex justify-between text-xl font-bold border-t pt-3"><span>Total</span><span>{formatPrice(checkout.total, { currency })}</span></div>
+  </div>
+)}
+\`\`\`
+
+### Order Confirmation — Full Display ✅ REQUIRED
+
+\`\`\`typescript
+<div className="space-y-2">
+  <div className="flex justify-between"><span>Subtotal</span><span>{formatPrice(order.subtotal, { currency: order.currency })}</span></div>
+  {parseFloat(order.discountAmount) > 0 && (
+    <div className="flex justify-between text-green-600"><span>Discount</span><span>-{formatPrice(order.discountAmount, { currency: order.currency })}</span></div>
+  )}
+  <div className="flex justify-between"><span>Shipping</span><span>{formatPrice(order.shippingAmount, { currency: order.currency })}</span></div>
+  <div className="flex justify-between"><span>Tax</span><span>{formatPrice(order.taxAmount, { currency: order.currency })}</span></div>
+  <div className="flex justify-between font-bold text-lg border-t pt-2"><span>Total Paid</span><span>{formatPrice(order.totalAmount, { currency: order.currency })}</span></div>
+</div>
+\`\`\``;
+}
+
+// ---------------------------------------------------------------------------
+// 12. Customer Auth
+// ---------------------------------------------------------------------------
+export function getCustomerAuthSection(): string {
+  return `## Customer Authentication
+
+### Register
+
+\`\`\`typescript
+const auth = await client.registerCustomer({ email, password, firstName, lastName });
+// Password: min 8 chars, uppercase, lowercase, number, special char
+
+if (auth.requiresVerification) {
+  localStorage.setItem('verificationToken', auth.token);
+  localStorage.setItem('verificationEmail', email);
+  window.location.href = '/verify-email';
+} else {
+  client.setCustomerToken(auth.token);
+  localStorage.setItem('customerToken', auth.token);
+  window.location.href = '/account';
+}
+\`\`\`
+
+### Login
+
+\`\`\`typescript
+const auth = await client.loginCustomer({ email, password });
+// Same requiresVerification check as register!
+\`\`\`
+
+### Verify Email (/verify-email) — ALWAYS CREATE THIS PAGE
+
+Even if verification is currently disabled, the store owner can enable it at any time.
+
+\`\`\`typescript
+const result = await client.verifyEmail(code, token);
+if (result.verified) {
+  const activeToken = result.token || token; // Use new token if returned
+  client.setCustomerToken(activeToken);
+  localStorage.setItem('customerToken', activeToken);
+  localStorage.removeItem('verificationToken');
+  window.location.href = '/account';
+}
+
+// Resend code
+const result = await client.resendVerificationEmail(token);
+if (result.token) localStorage.setItem('verificationToken', result.token); // Update token if new one returned
+\`\`\`
+
+### Social Login (OAuth)
+
+\`\`\`typescript
+// Get available providers (returns [] when none configured — buttons just don't render)
+const { providers } = await client.getAvailableOAuthProviders();
+
+// Redirect to OAuth provider
+const { authorizationUrl } = await client.getOAuthAuthorizeUrl('GOOGLE', {
+  redirectUrl: window.location.origin + '/auth/callback', // MUST be full absolute URL
+});
+window.location.href = authorizationUrl;
+\`\`\`
+
+### OAuth Callback Page (/auth/callback)
+
+\`\`\`typescript
+const params = new URLSearchParams(window.location.search);
+if (params.get('oauth_success') === 'true') {
+  const token = params.get('token');
+  if (token) {
+    client.setCustomerToken(token);
+    localStorage.setItem('customerToken', token);
+    // Optional: read customer_id, customer_email, is_new from params
+    // Link guest cart: await client.linkCart(cartId);
+    window.location.href = '/account';
+  }
+} else if (params.get('oauth_error')) {
+  // Show error: params.get('oauth_error')
+}
+\`\`\`
+
+### Account Page (/account) — uses getMyProfile() and getMyOrders()
+
+\`\`\`typescript
+// ✅ CORRECT — use getMyProfile() and getMyOrders()
+const profile = await client.getMyProfile(); // Returns CustomerProfile
+const { data: orders } = await client.getMyOrders({ page: 1, limit: 10 }); // Returns PaginatedResponse<Order>
+
+// ❌ WRONG — these methods don't exist!
+client.getCustomerProfile();
+client.getCustomerOrders();
+\`\`\``;
+}
+
+// ---------------------------------------------------------------------------
+// 13. Order Confirmation
+// ---------------------------------------------------------------------------
+export function getOrderConfirmationSection(): string {
+  return `## Order Confirmation Page (/order-confirmation) — REQUIRED!
+
+**MUST use \`waitForOrder()\` to poll for order creation!**
+
+\`\`\`typescript
+function OrderConfirmation() {
+  const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
+  const [orderNumber, setOrderNumber] = useState<string | null>(null);
+
+  useEffect(() => {
+    // Break out of iframe if redirected from Grow payment page
+    if (window.top !== window.self) { window.top!.location.href = window.location.href; return; }
+
+    const checkoutId = new URLSearchParams(window.location.search).get('checkout_id');
+    if (!checkoutId) { setStatus('error'); return; }
+
+    // Step 1: Clear purchased items from cart
+    client.handlePaymentSuccess(checkoutId);
+
+    // Step 2: Poll for order creation (created automatically by webhook)
+    client.waitForOrder(checkoutId, { maxWaitMs: 60000 })
+      .then((result) => {
+        if (result.success) setOrderNumber(result.status.orderNumber || null);
+        setStatus(result.status.status === 'failed' ? 'error' : 'success');
+      })
+      .catch(() => setStatus('success')); // Network error — still show success
+  }, []);
+
+  if (status === 'loading') return <div>Confirming your order...</div>;
+  if (status === 'error') return <div>Payment issue. Please contact support.</div>;
+
+  return (
+    <div>
+      <h1>Thank you for your order!</h1>
+      {orderNumber && <p>Order #{orderNumber}</p>}
+      <p>You will receive a confirmation email shortly.</p>
+    </div>
+  );
+}
+\`\`\`
+
+**Common mistake:** Don't just check URL params and show success immediately!
+You MUST call \`waitForOrder(checkoutId)\` to verify the order was created.
+Also call \`handlePaymentSuccess(checkoutId)\` to clear purchased items from the cart.`;
+}
+
+// ---------------------------------------------------------------------------
+// 14. Required Pages & Checklist
+// ---------------------------------------------------------------------------
+export function getRequiredPagesSection(currency: string): string {
+  return `## Required Pages Checklist
+
+- [ ] **Home** (\`/\`) — Hero, featured products, categories
+- [ ] **Products** (\`/products\`) — Product list with **infinite scroll** (50 per page)
+- [ ] **Product Detail** (\`/products/[slug]\`) — Images (switch on variant!), description, variants, metafields, add to cart. Use \`client.getProductBySlug(slug)\`!
+- [ ] **Cart** (\`/cart\`) — Item list with **checkboxes** (partial checkout), quantities, coupon input, subtotal & discount
+- [ ] **Checkout** (\`/checkout\`) — Customer info → Shipping → Payment → Order summary with discount & tax
+- [ ] **⚠️ Order Confirmation** (\`/order-confirmation\`) — MUST call \`waitForOrder(checkoutId)\` + \`handlePaymentSuccess(checkoutId)\`!
+- [ ] **Login** (\`/login\`) — Email/password + social login buttons. Handle \`requiresVerification\` → /verify-email
+- [ ] **Register** (\`/register\`) — Registration + social signup. Handle \`requiresVerification\` → /verify-email
+- [ ] **⚠️ Verify Email** (\`/verify-email\`) — 6-digit code + resend. **ALWAYS create** even if disabled
+- [ ] **OAuth Callback** (\`/auth/callback\`) — Handle OAuth redirect with token from URL params
+- [ ] **Account** (\`/account\`) — Profile (\`getMyProfile()\`) + order history (\`getMyOrders()\`). Protected page.
+- [ ] **Header** — Logo, nav, cart icon with count, **search bar with autocomplete** (min 2 chars, 300ms debounce)
+
+### ⚠️ ALWAYS Build These (Even If Currently Disabled)
+
+Some features may not be configured yet, but the store owner can enable them at any time. **Always create the UI** — SDK methods return empty/null when not configured:
+
+- **Email Verification** → /verify-email page. \`requiresVerification\` is checked in login/register flows.
+- **OAuth Buttons** → Social login buttons + /auth/callback. \`getAvailableOAuthProviders()\` returns \`[]\` when none configured.
+- **Discount Banners** → \`getDiscountBanners()\` returns \`[]\` — component renders nothing.
+- **Product Discount Badges** → \`getProductDiscountBadge(id)\` returns \`null\` — renders nothing.
+- **Cart Nudges** → \`cart.nudges\` is \`[]\` — renders nothing.
+- **Coupon Input** → Always show in cart. Works even with no coupons configured.
+
+### Design Guidelines
+
+1. **Mobile-First** — design for mobile first, then scale up
+2. **Performance** — optimize images, use lazy loading
+3. **Accessibility** — follow WCAG guidelines
+4. **SEO** — proper meta tags and structured data
+5. **Currency** — display prices in ${currency} using \`formatPrice()\` with \`storeInfo.currency\``;
+}
+
+// ---------------------------------------------------------------------------
+// 15. Admin API
+// ---------------------------------------------------------------------------
+export function getAdminApiSection(): string {
+  return `## Admin API (v0.19.0+)
+
+For management dashboards, use the Admin API with an API key:
+
+\`\`\`typescript
+const admin = new BrainerceClient({ apiKey: 'brainerce_...' });
+
+// Taxonomy: listCategories(), listBrands(), listTags(), listAttributes()
+// Shipping: listShippingZones(), createZoneShippingRate()
+// Tax: getTaxRates(), createTaxRate()
+// Metafields: getMetafieldDefinitions(), setProductMetafield()
+// Team: getTeamMembers(), inviteTeamMember()
+// Email: getEmailTemplates(), createEmailTemplate()
+// Conflicts: getSyncConflicts(), resolveSyncConflict()
+// OAuth: getOAuthProviders(), configureOAuthProvider()
+\`\`\``;
+}
+
+// ---------------------------------------------------------------------------
+// Compose the full prompt
+// ---------------------------------------------------------------------------
+export interface BuildFullStorePromptOptions {
+  connectionId: string;
+  storeName: string;
+  currency: string;
+  storeType: string;
+  storeStyle?: string;
+  specialFeatures?: string;
+}
+
+export function buildFullStorePrompt(options: BuildFullStorePromptOptions): string {
+  const { connectionId, storeName, currency, storeType, storeStyle, specialFeatures } = options;
+
+  const styleDesc = storeStyle ? ` with a ${storeStyle} aesthetic` : '';
+  const featuresDesc = specialFeatures ? `\n\nSpecial requirements: ${specialFeatures}` : '';
+
+  return `# Build an E-Commerce Store: ${storeName}
+
+## Store Type
+${storeType}${styleDesc}${featuresDesc}
+
+## Vibe-Coded Connection
+- **Connection ID:** ${connectionId}
+- **Currency:** ${currency}
+
+---
+
+${getCriticalRulesSection()}
+
+---
+
+${getTypeQuickReference()}
+
+---
+
+${getSdkSetupSection(connectionId)}
+
+---
+
+${getCheckoutFlowSection(currency)}
+
+---
+
+${getPaymentProvidersSection()}
+
+---
+
+${getProductsSection(currency)}
+
+---
+
+${getCartSection(currency)}
+
+---
+
+${getDiscountsSection()}
+
+---
+
+${getRecommendationsSection()}
+
+---
+
+${getInventorySection()}
+
+---
+
+${getTaxDisplaySection(currency)}
+
+---
+
+${getCustomerAuthSection()}
+
+---
+
+${getOrderConfirmationSection()}
+
+---
+
+${getRequiredPagesSection(currency)}
+
+---
+
+${getAdminApiSection()}
+
+---
+
+Start building with the SDK!`;
+}
+
+/**
+ * Topic-to-section mapping for the get-sdk-docs tool.
+ */
+export function getSectionByTopic(topic: string, connectionId?: string, currency?: string): string {
+  const cid = connectionId || 'vc_YOUR_CONNECTION_ID';
+  const cur = currency || 'USD';
+
+  switch (topic) {
+    case 'setup':
+      return getSdkSetupSection(cid);
+    case 'products':
+      return getProductsSection(cur);
+    case 'cart':
+      return getCartSection(cur);
+    case 'checkout':
+      return getCheckoutFlowSection(cur);
+    case 'payment':
+      return getPaymentProvidersSection();
+    case 'auth':
+      return getCustomerAuthSection();
+    case 'order-confirmation':
+      return getOrderConfirmationSection();
+    case 'inventory':
+      return getInventorySection();
+    case 'discounts':
+      return getDiscountsSection();
+    case 'recommendations':
+      return getRecommendationsSection();
+    case 'tax':
+      return getTaxDisplaySection(cur);
+    case 'critical-rules':
+      return getCriticalRulesSection() + '\n\n' + getTypeQuickReference();
+    case 'type-reference':
+      return getTypeQuickReference();
+    case 'admin':
+      return getAdminApiSection();
+    case 'all':
+      return buildFullStorePrompt({
+        connectionId: cid,
+        storeName: 'My Store',
+        currency: cur,
+        storeType: 'E-commerce store',
+      });
+    default:
+      return `Unknown topic: "${topic}". Available topics: setup, products, cart, checkout, payment, auth, order-confirmation, inventory, discounts, recommendations, tax, critical-rules, type-reference, admin, all`;
+  }
+}

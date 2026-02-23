@@ -1,0 +1,593 @@
+/**
+ * SDK type definitions segmented by domain.
+ * Source: packages/sdk/src/types.ts
+ */
+
+const PRODUCTS_TYPES = `// ---- Products ----
+
+interface Product {
+  id: string;
+  name: string;
+  slug?: string | null;
+  description?: string | null;
+  descriptionFormat?: 'text' | 'html' | 'markdown' | null;
+  sku: string;
+  basePrice: string;   // Use parseFloat() for calculations
+  salePrice?: string | null;
+  costPrice?: string | null;
+  status: string;
+  type: 'SIMPLE' | 'VARIABLE';
+  isDownloadable?: boolean;
+  downloads?: DownloadFile[] | null;
+  images?: ProductImage[];
+  inventory?: InventoryInfo | null;
+  variants?: ProductVariant[];
+  categories?: Array<{ id: string; name: string }>;  // NOT string[]!
+  brands?: Array<{ id: string; name: string }>;
+  tags?: string[];
+  metafields?: ProductMetafield[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface ProductImage {
+  url: string;
+  position?: number;
+  isMain?: boolean;
+  alt?: string;
+}
+
+interface ProductVariant {
+  id: string;
+  productId: string;
+  sku?: string | null;
+  name?: string | null;
+  price?: string | null;
+  salePrice?: string | null;
+  attributes?: Record<string, string> | null;
+  options?: Array<{ name: string; value: string }>;
+  inventory?: InventoryInfo | null;
+  image?: string | { url: string; thumbnailUrl?: string } | null;
+  position: number;
+  status?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface InventoryInfo {
+  total: number;
+  reserved: number;
+  available: number;
+  trackingMode: 'TRACKED' | 'UNLIMITED' | 'DISABLED';
+  inStock: boolean;       // USE THIS for stock checks
+  canPurchase: boolean;   // USE THIS for add-to-cart button
+}
+
+interface ProductMetafield {
+  id: string;
+  definitionId: string;
+  definitionKey: string;
+  definitionName: string;
+  type: string;
+  value: string;
+  variantId?: string | null;
+}
+
+interface ProductQueryParams {
+  page?: number;
+  limit?: number;
+  search?: string;
+  status?: 'active' | 'draft' | 'archived';
+  categories?: string | string[];
+  brands?: string | string[];
+  tags?: string | string[];
+  minPrice?: number;
+  maxPrice?: number;
+  sortBy?: 'name' | 'price' | 'createdAt';
+  sortOrder?: 'asc' | 'desc';
+}
+
+interface SearchSuggestions {
+  products: ProductSuggestion[];
+  categories: CategorySuggestion[];
+}
+
+interface ProductSuggestion {
+  id: string;
+  name: string;
+  slug: string | null;  // Can be null! Use id as React key
+  image: string | null;
+  price: string;
+  basePrice: string;
+  salePrice?: string | null;
+  type: 'SIMPLE' | 'VARIABLE';
+}
+
+interface CategorySuggestion {
+  id: string;
+  name: string;
+  productCount: number;
+}
+
+interface DownloadFile {
+  id: string;
+  name: string;
+  size?: number;
+  mimeType?: string;
+}`;
+
+const CART_TYPES = `// ---- Cart ----
+
+interface Cart {
+  id: string;
+  sessionToken?: string | null;
+  customerId?: string | null;
+  status: 'ACTIVE' | 'MERGED' | 'CONVERTED' | 'ABANDONED';
+  currency: string;
+  notes?: string | null;
+  subtotal: string;           // Use parseFloat()
+  discountAmount: string;     // Use parseFloat()
+  couponCode?: string | null;
+  ruleDiscountAmount?: string;
+  appliedDiscounts?: CartAppliedDiscount[];
+  nudges?: CartNudge[];
+  items: CartItem[];
+  itemCount: number;
+  reservation?: ReservationInfo;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface CartItem {
+  id: string;
+  productId: string;
+  variantId?: string | null;
+  quantity: number;
+  unitPrice: string;          // Use parseFloat()
+  discountAmount: string;
+  product: {                  // NESTED — use item.product.name
+    id: string;
+    name: string;
+    sku: string;
+    images?: ProductImage[];
+  };
+  variant?: {
+    id: string;
+    name?: string | null;
+    sku?: string | null;
+    image?: ProductImage | string | null;
+  } | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// Guest cart stored in localStorage
+interface LocalCart {
+  items: LocalCartItem[];
+  couponCode?: string;
+  customer?: {
+    email: string;
+    firstName?: string;
+    lastName?: string;
+    phone?: string;
+  };
+  shippingAddress?: {
+    firstName: string;
+    lastName: string;
+    line1: string;
+    line2?: string;
+    city: string;
+    region?: string;
+    postalCode: string;
+    country: string;
+    phone?: string;
+  };
+}
+
+interface LocalCartItem {
+  productId: string;
+  variantId?: string;
+  quantity: number;
+  name?: string;
+  price?: string;
+  image?: string;
+  addedAt: string;
+}
+
+interface AddToCartDto {
+  productId: string;
+  variantId?: string;
+  quantity: number;
+  notes?: string;
+  productInfo?: { name: string; price: string; image?: string; };
+}`;
+
+const CHECKOUT_TYPES = `// ---- Checkout ----
+
+type CheckoutStatus = 'PENDING' | 'SHIPPING_SET' | 'PAYMENT_PENDING' | 'PAYMENT_PROCESSING' | 'COMPLETED' | 'FAILED' | 'EXPIRED';
+
+interface Checkout {
+  id: string;
+  status: CheckoutStatus;
+  email?: string | null;
+  customerId?: string | null;
+  shippingAddress?: CheckoutAddress | null;
+  billingAddress?: CheckoutAddress | null;
+  shippingRateId?: string | null;
+  shippingMethod?: ShippingRate | null;
+  currency: string;
+  subtotal: string;
+  discountAmount: string;
+  shippingAmount: string;
+  taxAmount: string;
+  taxBreakdown?: TaxBreakdown | null;
+  total: string;
+  couponCode?: string | null;
+  lineItems: CheckoutLineItem[];  // Use THIS for order summary, NOT cart.items!
+  itemCount: number;
+  availableShippingRates?: ShippingRate[];
+  reservation?: ReservationInfo;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface CheckoutLineItem {
+  id: string;
+  productId: string;
+  variantId?: string | null;
+  quantity: number;
+  unitPrice: string;
+  discountAmount: string;
+  product: { id: string; name: string; sku: string; images?: ProductImage[]; };
+  variant?: { id: string; name?: string | null; sku?: string | null; image?: ProductImage | string | null; } | null;
+}
+
+interface CheckoutAddress {
+  firstName: string;
+  lastName: string;
+  company?: string | null;
+  line1: string;
+  line2?: string | null;
+  city: string;
+  region?: string | null;
+  postalCode: string;
+  country: string;
+  phone?: string | null;
+}
+
+interface ShippingRate {
+  id: string;
+  name: string;
+  description?: string | null;
+  price: string;
+  currency: string;
+  estimatedDays?: number | null;  // number, NOT string!
+  source?: 'manual' | 'carrier';
+}
+
+interface SetShippingAddressDto {
+  email: string;      // REQUIRED!
+  firstName: string;
+  lastName: string;
+  company?: string;
+  line1: string;
+  line2?: string;
+  city: string;
+  region?: string;    // NOT "state"!
+  postalCode: string;
+  country: string;
+  phone?: string;
+}
+
+interface CreateCheckoutDto {
+  cartId: string;
+  customerId?: string;
+  selectedItemIds?: string[];  // Partial checkout
+}
+
+// startGuestCheckout() return type — DISCRIMINATED UNION
+type GuestCheckoutStartResponse =
+  | { tracked: true; checkoutId: string; cartId: string; message: string; }
+  | { tracked: false; message: string; };
+
+interface TaxBreakdown {
+  subtotal: number;
+  totalTax: number;
+  total: number;
+  breakdown: TaxBreakdownItem[];
+}
+
+interface TaxBreakdownItem {
+  name: string;
+  rate: number;    // decimal: 0.17 = 17%
+  amount: number;
+}`;
+
+const ORDERS_TYPES = `// ---- Orders ----
+
+type OrderStatus = 'pending' | 'processing' | 'shipped' | 'delivered' | 'cancelled' | 'refunded';
+
+interface Order {
+  id: string;
+  externalId?: string;
+  orderNumber?: string;
+  status: OrderStatus;
+  totalAmount: string;   // ALWAYS use this, not .total
+  total?: string;        // optional alias
+  currency?: string;
+  customer?: OrderCustomer | null;
+  items: OrderItem[];
+  itemCount?: number;
+  shippingAddress?: OrderAddress;
+  billingAddress?: OrderAddress;
+  hasDownloads?: boolean;
+  createdAt: string;
+}
+
+// ⚠️ OrderItem is FLAT — unlike CartItem which is NESTED
+interface OrderItem {
+  productId: string;
+  variantId?: string;
+  sku?: string;
+  name?: string;         // FLAT: item.name (NOT item.product.name!)
+  quantity: number;
+  price: string;         // FLAT: item.price (NOT item.unitPrice!)
+  unitPrice?: string;    // alias
+  totalPrice?: string;
+  image?: string;        // FLAT: item.image (NOT nested)
+}
+
+interface OrderCustomer {
+  email: string;
+  name?: string;
+  phone?: string;
+}
+
+interface OrderAddress {
+  firstName?: string;
+  lastName?: string;
+  line1: string;
+  line2?: string;
+  city: string;
+  state?: string;
+  region?: string;
+  postalCode: string;
+  country: string;
+  phone?: string;
+}
+
+interface OrderDownloadLink {
+  productName: string;
+  fileName: string;
+  downloadUrl: string;
+  downloadsUsed: number;
+  downloadLimit: number | null;
+  expiresAt: string | null;
+}`;
+
+const CUSTOMERS_TYPES = `// ---- Customers ----
+
+interface CustomerProfile {
+  id: string;
+  email: string;
+  firstName?: string;
+  lastName?: string;
+  phone?: string;
+  emailVerified: boolean;
+  acceptsMarketing: boolean;
+  addresses: CustomerAddress[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface CustomerAddress {
+  id: string;
+  label?: string;
+  firstName: string;
+  lastName: string;
+  company?: string;
+  line1: string;
+  line2?: string;
+  city: string;
+  region?: string;     // NOT "state"!
+  postalCode: string;
+  country: string;
+  phone?: string;
+  isDefault: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface CustomerAuthResponse {
+  customer: {
+    id: string;
+    email: string;
+    firstName?: string;
+    lastName?: string;
+    phone?: string;
+    emailVerified: boolean;
+  };
+  token: string;
+  expiresAt: string;
+  requiresVerification?: boolean;  // If true → redirect to /verify-email
+}
+
+interface EmailVerificationResponse {
+  verified: boolean;
+  message: string;
+  token?: string;
+  expiresAt?: string;
+}
+
+type CustomerOAuthProvider = 'GOOGLE' | 'FACEBOOK' | 'GITHUB';
+
+interface OAuthAuthorizeResponse {
+  authorizationUrl: string;
+  state: string;
+  provider: CustomerOAuthProvider;
+}
+
+interface OAuthProvidersResponse {
+  providers: CustomerOAuthProvider[];  // returns [] when none configured
+}
+
+interface RegisterCustomerDto {
+  email: string;
+  password: string;
+  firstName?: string;
+  lastName?: string;
+  phone?: string;
+}`;
+
+const PAYMENTS_TYPES = `// ---- Payments ----
+
+interface PaymentProviderConfig {
+  id: string;
+  provider: string;           // 'stripe' | 'grow' | 'paypal'
+  name: string;
+  publicKey: string;
+  stripeAccountId?: string;   // Stripe Connect only
+  supportedMethods: string[];
+  testMode: boolean;
+  isDefault: boolean;
+}
+type PaymentProvider = PaymentProviderConfig;
+
+interface PaymentProvidersConfig {
+  hasPayments: boolean;
+  providers: PaymentProviderConfig[];
+  defaultProvider?: PaymentProviderConfig;
+}
+
+interface PaymentIntent {
+  id: string;
+  clientSecret: string;  // Stripe: pi_xxx_secret_xxx, Grow: payment URL, PayPal: order ID
+  amount: string;
+  currency: string;
+  status: string;
+  provider?: string;     // 'stripe' | 'grow' | 'paypal'
+}
+
+interface PaymentStatus {
+  checkoutId: string;
+  status: 'pending' | 'processing' | 'succeeded' | 'failed' | 'canceled';
+  orderId?: string;
+  orderNumber?: string;
+  error?: string;
+}
+
+interface WaitForOrderResult {
+  success: boolean;
+  status: PaymentStatus;   // Access: result.status.orderNumber
+  attempts: number;
+  waitedMs: number;
+}`;
+
+const HELPERS_TYPES = `// ---- Helper Functions (import from 'brainerce') ----
+
+// Price helpers
+function formatPrice(priceString: string | number | undefined | null, options?: { currency?: string; locale?: string; }): string;
+function getProductPrice(product: Pick<Product, 'basePrice' | 'salePrice'>): number;
+function getProductPriceInfo(product: Pick<Product, 'basePrice' | 'salePrice'>): {
+  price: number; originalPrice: number; isOnSale: boolean; discountAmount: number; discountPercent: number;
+};
+function getVariantPrice(variant: Pick<ProductVariant, 'price' | 'salePrice'>, productBasePrice: string): number;
+
+// Cart helpers
+function getCartTotals(cart: Pick<Cart, 'subtotal' | 'discountAmount'>, shippingPrice?: string | number): {
+  subtotal: number; discount: number; shipping: number; total: number;
+};
+function getCartItemName(item: CartItem): string;
+function getCartItemImage(item: CartItem): string | undefined;
+
+// Product helpers
+function getVariantOptions(variant: Pick<ProductVariant, 'attributes'>): Array<{ name: string; value: string }>;
+function getStockStatus(inventory: InventoryInfo | null, options?: { lowStockThreshold?: number }): string;
+function getDescriptionContent(product: Pick<Product, 'description' | 'descriptionFormat'>): { html: string } | { text: string } | null;
+function isHtmlDescription(product: Pick<Product, 'description' | 'descriptionFormat'>): boolean;
+function getProductMetafieldValue(product: Pick<Product, 'metafields'>, key: string): string | number | boolean | null;
+
+// Common types
+interface StoreInfo {
+  id: string;
+  name: string;
+  currency: string;
+  language: string;
+  connectionId?: string;
+  requireEmailVerification?: boolean;
+}
+
+interface PaginatedResponse<T> {
+  data: T[];
+  meta: { page: number; limit: number; total: number; totalPages: number; };
+}
+
+interface ReservationInfo {
+  hasReservation: boolean;
+  remainingSeconds: number;
+  countdownMessage?: string;
+}
+
+// Discount types
+interface DiscountBanner { /* from getDiscountBanners() */ }
+interface ProductDiscountBadge {
+  badgeText: string;
+  originalPrice: string;
+  discountedPrice: string;
+}
+interface CartNudge {
+  text: string;
+  type: string;
+}
+interface CartAppliedDiscount {
+  ruleName: string;
+  type: string;
+  discountAmount: string;
+  description?: string;
+}
+
+// Recommendation types
+interface ProductRecommendation {
+  id: string; name: string; slug: string; basePrice: string; salePrice?: string;
+  images: ProductImage[]; type: 'SIMPLE' | 'VARIABLE'; inventory?: InventoryInfo;
+  relationType: string;
+}
+interface ProductRecommendationsResponse {
+  crossSells: ProductRecommendation[];
+  upsells: ProductRecommendation[];
+  related: ProductRecommendation[];
+}
+interface CartRecommendationsResponse {
+  recommendations: ProductRecommendation[];
+}`;
+
+/**
+ * Domain-to-types mapping for the get-type-definitions tool.
+ */
+const TYPES_BY_DOMAIN: Record<string, string> = {
+  products: PRODUCTS_TYPES,
+  cart: CART_TYPES,
+  checkout: CHECKOUT_TYPES,
+  orders: ORDERS_TYPES,
+  customers: CUSTOMERS_TYPES,
+  payments: PAYMENTS_TYPES,
+  helpers: HELPERS_TYPES,
+};
+
+export function getTypesByDomain(domain: string): string {
+  if (domain === 'all') {
+    return Object.values(TYPES_BY_DOMAIN).join('\n\n');
+  }
+
+  const types = TYPES_BY_DOMAIN[domain];
+  if (!types) {
+    return `Unknown domain: "${domain}". Available domains: ${Object.keys(TYPES_BY_DOMAIN).join(', ')}, all`;
+  }
+  return types;
+}
+
+export function getAllTypes(): string {
+  return Object.values(TYPES_BY_DOMAIN).join('\n\n');
+}
+
+export const AVAILABLE_DOMAINS = Object.keys(TYPES_BY_DOMAIN);
