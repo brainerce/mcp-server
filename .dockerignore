@@ -1,7 +1,5 @@
 node_modules
-src
+dist
 scripts
-tsconfig.json
-tsup.config.ts
 *.md
 .git
