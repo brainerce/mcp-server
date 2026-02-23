@@ -5162,4 +5162,5 @@ export function useSearch(query: string): UseSearchResult {
   return { suggestions, loading };
 }
 `,
+
 };
