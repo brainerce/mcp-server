@@ -79,7 +79,7 @@ export function cn(...inputs: ClassValue[]) {
   'src/providers/store-provider.tsx.ejs': `'use client';
 
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
-import type { StoreInfo, Cart, LocalCart } from 'brainerce';
+import type { StoreInfo, Cart } from 'brainerce';
 import { getCartTotals } from 'brainerce';
 import { getClient, initClient, getStoredToken, setStoredToken, setStoredCartId } from '@/lib/brainerce';
 
@@ -119,12 +119,11 @@ export function useAuth() {
 
 // ---- Cart Context ----
 interface CartContextValue {
-  cart: Cart | LocalCart | null;
+  cart: Cart | null;
   cartLoading: boolean;
   refreshCart: () => Promise<void>;
   itemCount: number;
   totals: { subtotal: number; discount: number; shipping: number; total: number };
-  isServerCart: (c: Cart | LocalCart | null) => c is Cart;
 }
 
 const CartContext = createContext<CartContextValue>({
@@ -133,7 +132,6 @@ const CartContext = createContext<CartContextValue>({
   refreshCart: async () => {},
   itemCount: 0,
   totals: { subtotal: 0, discount: 0, shipping: 0, total: 0 },
-  isServerCart: (_c): _c is Cart => false,
 });
 
 export function useCart() {
@@ -145,7 +143,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [storeInfo, setStoreInfo] = useState<StoreInfo | null>(null);
   const [storeLoading, setStoreLoading] = useState(true);
   const [token, setToken] = useState<string | null>(null);
-  const [cart, setCart] = useState<Cart | LocalCart | null>(null);
+  const [cart, setCart] = useState<Cart | null>(null);
   const [cartLoading, setCartLoading] = useState(true);
 
   // Initialize client and auth
@@ -172,7 +170,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setCart(c);
 
       // Persist server cart ID
-      if (c && 'id' in c) {
+      if (c && c.id) {
         setStoredCartId(c.id);
       }
     } catch (err) {
@@ -192,51 +190,31 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setStoredToken(newToken);
     setToken(newToken);
 
-    // Sync local cart to server
+    // Merge guest session cart into customer cart
     client.syncCartOnLogin().catch(console.error);
   }, []);
 
   const logout = useCallback(() => {
     const client = getClient();
     client.clearCustomerToken();
+    client.onLogout();
     setStoredToken(null);
     setToken(null);
     setCart(null);
     refreshCart();
   }, [refreshCart]);
 
-  const isServerCart = (c: Cart | LocalCart | null): c is Cart => {
-    return c !== null && 'id' in c;
-  };
-
   const itemCount = cart
     ? cart.items.reduce((sum, item) => sum + item.quantity, 0)
     : 0;
 
-  const totals = isServerCart(cart)
-    ? getCartTotals(cart)
-    : {
-        subtotal: cart
-          ? cart.items.reduce(
-              (sum, item) => sum + parseFloat(String(item.price || '0')) * item.quantity,
-              0
-            )
-          : 0,
-        discount: 0,
-        shipping: 0,
-        total: cart
-          ? cart.items.reduce(
-              (sum, item) => sum + parseFloat(String(item.price || '0')) * item.quantity,
-              0
-            )
-          : 0,
-      };
+  const totals = cart ? getCartTotals(cart) : { subtotal: 0, discount: 0, shipping: 0, total: 0 };
 
   return (
     <StoreInfoContext.Provider value={{ storeInfo, loading: storeLoading }}>
       <AuthContext.Provider value={{ isLoggedIn: !!token, token, login, logout }}>
         <CartContext.Provider
-          value={{ cart, cartLoading, refreshCart, itemCount, totals, isServerCart }}
+          value={{ cart, cartLoading, refreshCart, itemCount, totals }}
         >
           {children}
         </CartContext.Provider>
@@ -973,12 +951,8 @@ export default function ProductDetailPage() {
 
   'src/app/cart/page.tsx': `'use client';
 
-import { useState } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
-import type { LocalCart, LocalCartItem } from 'brainerce';
-import { formatPrice } from 'brainerce';
-import { useStoreInfo, useCart } from '@/providers/store-provider';
+import { useCart } from '@/providers/store-provider';
 import { CartItem } from '@/components/cart/cart-item';
 import { CartSummary } from '@/components/cart/cart-summary';
 import { CouponInput } from '@/components/cart/coupon-input';
@@ -987,9 +961,7 @@ import { ReservationCountdown } from '@/components/cart/reservation-countdown';
 import { LoadingSpinner } from '@/components/shared/loading-spinner';
 
 export default function CartPage() {
-  const { storeInfo } = useStoreInfo();
-  const { cart, cartLoading, refreshCart, itemCount, isServerCart } = useCart();
-  const currency = storeInfo?.currency || 'USD';
+  const { cart, cartLoading, refreshCart, itemCount } = useCart();
 
   if (cartLoading) {
     return (
@@ -1030,8 +1002,6 @@ export default function CartPage() {
     );
   }
 
-  const serverCart = isServerCart(cart) ? cart : null;
-
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       <h1 className="text-foreground mb-6 text-2xl font-bold">
@@ -1039,47 +1009,29 @@ export default function CartPage() {
       </h1>
 
       {/* Reservation countdown */}
-      {serverCart?.reservation?.hasReservation && (
-        <ReservationCountdown reservation={serverCart.reservation} className="mb-6" />
+      {cart.reservation?.hasReservation && (
+        <ReservationCountdown reservation={cart.reservation} className="mb-6" />
       )}
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
         {/* Cart Items */}
         <div className="lg:col-span-2">
           {/* Nudges */}
-          {serverCart?.nudges && serverCart.nudges.length > 0 && (
-            <CartNudges nudges={serverCart.nudges} className="mb-4" />
+          {cart.nudges && cart.nudges.length > 0 && (
+            <CartNudges nudges={cart.nudges} className="mb-4" />
           )}
 
-          {/* Server cart items */}
-          {serverCart && (
-            <div>
-              {serverCart.items.map((item) => (
-                <CartItem key={item.id} item={item} onUpdate={refreshCart} />
-              ))}
-            </div>
-          )}
+          {/* Cart items */}
+          <div>
+            {cart.items.map((item) => (
+              <CartItem key={item.id} item={item} onUpdate={refreshCart} />
+            ))}
+          </div>
 
-          {/* Local cart items (guest) */}
-          {!serverCart && (
-            <div>
-              {(cart as LocalCart).items.map((item: LocalCartItem) => (
-                <LocalCartItemRow
-                  key={\`\${item.productId}-\${item.variantId || 'default'}\`}
-                  item={item}
-                  currency={currency}
-                  onUpdate={refreshCart}
-                />
-              ))}
-            </div>
-          )}
-
-          {/* Coupon input - server cart only */}
-          {serverCart && (
-            <div className="border-border mt-6 border-t pt-4">
-              <CouponInput cart={serverCart} onUpdate={refreshCart} />
-            </div>
-          )}
+          {/* Coupon input */}
+          <div className="border-border mt-6 border-t pt-4">
+            <CouponInput cart={cart} onUpdate={refreshCart} />
+          </div>
         </div>
 
         {/* Summary sidebar */}
@@ -1102,134 +1054,6 @@ export default function CartPage() {
             </Link>
           </div>
         </div>
-      </div>
-    </div>
-  );
-}
-
-// Local cart item display for guest users
-function LocalCartItemRow({
-  item,
-  currency,
-  onUpdate,
-}: {
-  item: LocalCartItem;
-  currency: string;
-  onUpdate: () => void;
-}) {
-  const [updating, setUpdating] = useState(false);
-  const [removing, setRemoving] = useState(false);
-
-  const unitPrice = parseFloat(item.price || '0');
-  const lineTotal = unitPrice * item.quantity;
-
-  async function handleQuantityChange(newQuantity: number) {
-    if (newQuantity < 1 || updating) return;
-
-    try {
-      setUpdating(true);
-      const { getClient } = await import('@/lib/brainerce');
-      const client = getClient();
-      await client.smartUpdateCartItem(item.productId, newQuantity, item.variantId);
-      onUpdate();
-    } catch (err) {
-      console.error('Failed to update quantity:', err);
-    } finally {
-      setUpdating(false);
-    }
-  }
-
-  async function handleRemove() {
-    if (removing) return;
-
-    try {
-      setRemoving(true);
-      const { getClient } = await import('@/lib/brainerce');
-      const client = getClient();
-      await client.smartRemoveFromCart(item.productId, item.variantId);
-      onUpdate();
-    } catch (err) {
-      console.error('Failed to remove item:', err);
-    } finally {
-      setRemoving(false);
-    }
-  }
-
-  return (
-    <div className="border-border flex gap-4 border-b py-4 last:border-0">
-      {/* Image */}
-      <div className="bg-muted relative h-20 w-20 flex-shrink-0 overflow-hidden rounded">
-        {item.image ? (
-          <Image
-            src={item.image}
-            alt={item.name || 'Product'}
-            fill
-            sizes="80px"
-            className="object-cover"
-          />
-        ) : (
-          <div className="text-muted-foreground absolute inset-0 flex items-center justify-center">
-            <svg className="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={1.5}
-                d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
-              />
-            </svg>
-          </div>
-        )}
-      </div>
-
-      {/* Details */}
-      <div className="min-w-0 flex-1">
-        <h3 className="text-foreground truncate text-sm font-medium">{item.name || 'Product'}</h3>
-
-        <p className="text-muted-foreground mt-1 text-sm">
-          {formatPrice(unitPrice, { currency }) as string}
-        </p>
-
-        <div className="mt-2 flex items-center gap-3">
-          <div className="border-border flex items-center rounded border">
-            <button
-              type="button"
-              onClick={() => handleQuantityChange(item.quantity - 1)}
-              disabled={updating || item.quantity <= 1}
-              className="text-foreground hover:bg-muted px-2 py-1 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-40"
-              aria-label="Decrease quantity"
-            >
-              -
-            </button>
-            <span className="text-foreground min-w-[2.5rem] px-3 py-1 text-center text-sm font-medium">
-              {item.quantity}
-            </span>
-            <button
-              type="button"
-              onClick={() => handleQuantityChange(item.quantity + 1)}
-              disabled={updating}
-              className="text-foreground hover:bg-muted px-2 py-1 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-40"
-              aria-label="Increase quantity"
-            >
-              +
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={handleRemove}
-            disabled={removing}
-            className="text-destructive hover:text-destructive/80 text-xs transition-colors disabled:opacity-40"
-          >
-            {removing ? 'Removing...' : 'Remove'}
-          </button>
-        </div>
-      </div>
-
-      {/* Line total */}
-      <div className="flex-shrink-0 text-end">
-        <span className="text-foreground text-sm font-medium">
-          {formatPrice(lineTotal, { currency }) as string}
-        </span>
       </div>
     </div>
   );
@@ -1260,7 +1084,7 @@ function CheckoutContent() {
   const searchParams = useSearchParams();
   const { storeInfo } = useStoreInfo();
   const { isLoggedIn } = useAuth();
-  const { cart, isServerCart } = useCart();
+  const { cart } = useCart();
   const currency = storeInfo?.currency || 'USD';
 
   const [step, setStep] = useState<CheckoutStep>('address');
@@ -1299,20 +1123,21 @@ function CheckoutContent() {
         return;
       }
 
-      // Create new checkout
-      if (isLoggedIn && cart && isServerCart(cart)) {
-        // Logged-in user: create checkout from server cart
-        const newCheckout = await client.createCheckout({ cartId: cart.id });
-        setCheckout(newCheckout);
-      } else if (cart && !isServerCart(cart)) {
-        // Guest user: start guest checkout
-        const result = await client.startGuestCheckout();
-
-        if (result.tracked) {
-          const newCheckout = await client.getCheckout(result.checkoutId);
+      // Create new checkout — cart is always server-side now
+      if (cart && cart.id) {
+        if (isLoggedIn) {
+          // Logged-in user: create checkout from customer cart
+          const newCheckout = await client.createCheckout({ cartId: cart.id });
           setCheckout(newCheckout);
         } else {
-          setError('Unable to start checkout. Please try again.');
+          // Guest user: start guest checkout (creates checkout from session cart)
+          const result = await client.startGuestCheckout();
+          if (result.tracked) {
+            const newCheckout = await client.getCheckout(result.checkoutId);
+            setCheckout(newCheckout);
+          } else {
+            setError('Unable to start checkout. Please try again.');
+          }
         }
       } else {
         setError('Your cart is empty.');
@@ -1323,7 +1148,7 @@ function CheckoutContent() {
     } finally {
       setInitializing(false);
     }
-  }, [existingCheckoutId, isLoggedIn, cart, isServerCart]);
+  }, [existingCheckoutId, isLoggedIn, cart]);
 
   const cartLoaded = cart !== null;
   useEffect(() => {
@@ -2317,8 +2142,6 @@ export default function VerifyEmailPage() {
 
 import { Suspense, useEffect, useState, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import type { CustomerOAuthProvider } from 'brainerce';
-import { getClient } from '@/lib/brainerce';
 import { useAuth } from '@/providers/store-provider';
 import { LoadingSpinner } from '@/components/shared/loading-spinner';
 
@@ -2329,36 +2152,27 @@ function OAuthCallbackContent() {
   const [error, setError] = useState<string | null>(null);
   const processedRef = useRef(false);
 
-  const code = searchParams.get('code');
-  const state = searchParams.get('state');
-  const provider = searchParams.get('provider') as CustomerOAuthProvider | null;
+  const oauthSuccess = searchParams.get('oauth_success');
+  const token = searchParams.get('token');
+  const oauthError = searchParams.get('oauth_error');
 
   useEffect(() => {
     // Prevent double-processing in React StrictMode
     if (processedRef.current) return;
     processedRef.current = true;
 
-    async function handleCallback() {
-      if (!code || !provider) {
-        setError('Missing authentication parameters. Please try again.');
-        return;
-      }
-
-      try {
-        const client = getClient();
-        const result = await client.handleOAuthCallback(provider, code, state || '');
-
-        auth.login(result.token);
-        router.push('/');
-      } catch (err) {
-        const message =
-          err instanceof Error ? err.message : 'Authentication failed. Please try again.';
-        setError(message);
-      }
+    if (oauthError) {
+      setError(oauthError);
+      return;
     }
 
-    handleCallback();
-  }, [code, state, provider, auth, router]);
+    if (oauthSuccess === 'true' && token) {
+      auth.login(token);
+      router.push('/');
+    } else {
+      setError('Missing authentication parameters. Please try again.');
+    }
+  }, [oauthSuccess, token, oauthError, auth, router]);
 
   if (error) {
     return (
@@ -4305,7 +4119,7 @@ export function OAuthButtons({ className }: OAuthButtonsProps) {
     try {
       setRedirecting(provider);
       const client = getClient();
-      const redirectUrl = window.location.origin + '/auth/callback?provider=' + provider;
+      const redirectUrl = window.location.origin + '/auth/callback';
       const result = await client.getOAuthAuthorizeUrl(provider, { redirectUrl });
       window.location.href = result.authorizationUrl;
     } catch (err) {
