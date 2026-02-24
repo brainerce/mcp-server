@@ -45,13 +45,6 @@ import {
   PROJECT_TEMPLATE_DESCRIPTION,
   handleProjectTemplate,
 } from './resources/project-template.js';
-import {
-  FULL_PROMPT_URI,
-  FULL_PROMPT_NAME,
-  FULL_PROMPT_DESCRIPTION,
-  handleFullPrompt,
-} from './resources/full-prompt.js';
-
 // Prompts
 import {
   CREATE_STORE_NAME,
@@ -121,13 +114,6 @@ export function createServer(): McpServer {
     PROJECT_TEMPLATE_URI,
     { description: PROJECT_TEMPLATE_DESCRIPTION, mimeType: 'text/plain' },
     handleProjectTemplate
-  );
-
-  server.resource(
-    FULL_PROMPT_NAME,
-    FULL_PROMPT_URI,
-    { description: FULL_PROMPT_DESCRIPTION, mimeType: 'text/plain' },
-    handleFullPrompt
   );
 
   // ── Prompts ───────────────────────────────────────────────────────────

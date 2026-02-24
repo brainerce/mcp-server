@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { buildFullStorePrompt } from '../content/sections.js';
+import { buildMcpStorePrompt } from '../content/sections.js';
 
 export const CREATE_STORE_NAME = 'create-store';
 
@@ -30,7 +30,7 @@ export function handleCreateStore(args: {
   currency?: string;
   storeStyle?: string;
 }) {
-  const prompt = buildFullStorePrompt({
+  const prompt = buildMcpStorePrompt({
     connectionId: args.connectionId,
     storeName: args.storeName,
     storeType: args.storeType,

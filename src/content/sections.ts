@@ -249,8 +249,8 @@ function CheckoutPage() {
       if (!checkoutResult.tracked) { setError('Checkout tracking not enabled'); return; }
       const checkoutId = checkoutResult.checkoutId;
 
-      // Step 3: Set shipping address (email is REQUIRED)
-      const { checkout: checkoutData } = await client.setShippingAddress(checkoutId, {
+      // Step 3: Set shipping address (email is REQUIRED) — returns available shipping rates!
+      const { checkout: checkoutData, rates } = await client.setShippingAddress(checkoutId, {
         email: cart.customer.email,
         firstName: cart.shippingAddress.firstName,
         lastName: cart.shippingAddress.lastName,
@@ -263,6 +263,13 @@ function CheckoutPage() {
         phone: cart.shippingAddress.phone,
       });
       setCheckout(checkoutData);
+
+      // Step 3b: Let customer pick a shipping method from the returned rates
+      if (rates && rates.length > 0) {
+        // Display rates to customer (each rate has: id, name, price, estimatedDays)
+        // For simplicity, auto-select first — in your UI, show a radio/select list
+        await client.selectShippingMethod(checkoutId, rates[0].id);
+      }
 
       // Step 4: Create payment intent — returns provider type!
       const paymentIntent = await client.createPaymentIntent(checkoutId, {
@@ -1155,6 +1162,66 @@ ${getAdminApiSection()}
 ---
 
 Start building with the SDK!`;
+}
+
+/**
+ * Slim MCP prompt — gives the AI just enough context to build the store,
+ * then instructs it to fetch details on-demand via MCP tools.
+ */
+export function buildMcpStorePrompt(options: BuildFullStorePromptOptions): string {
+  const { connectionId, storeName, currency, storeType, storeStyle } = options;
+  const styleDesc = storeStyle ? ` with a ${storeStyle} aesthetic` : '';
+
+  return `# Build a Brainerce E-Commerce Store
+
+## Task
+Build a **${storeType}** called **${storeName}**${styleDesc}.
+Use the Brainerce SDK (\`npm install brainerce\`) to fetch all data — never hardcode products.
+
+## Connection
+- **Connection ID:** \`${connectionId}\`
+- **Currency:** ${currency}
+
+${getCriticalRulesSection()}
+
+${getTypeQuickReference()}
+
+## Required Pages
+- \`/\` — Home (hero, featured products, categories)
+- \`/products\` — Product list with infinite scroll
+- \`/products/[slug]\` — Product detail (images, variants, add to cart)
+- \`/cart\` — Cart with checkboxes, quantities, coupon input
+- \`/checkout\` — Customer info → Shipping → Payment
+- \`/order-confirmation\` — MUST call \`waitForOrder()\` + \`handlePaymentSuccess()\`
+- \`/login\` — Email/password + social login
+- \`/register\` — Registration + social signup
+- \`/verify-email\` — 6-digit code verification (always build, even if disabled)
+- \`/auth/callback\` — OAuth redirect handler
+- \`/account\` — Profile + order history (protected)
+- Header — Logo, nav, cart count, search bar with autocomplete
+
+## How to Build (Use MCP Tools!)
+Build pages in this order. For each page, call the MCP tools to get the code and docs you need:
+
+1. **SDK Setup** — \`get-code-example\` → \`sdk-setup\`, then \`store-provider\`
+2. **Layout** — \`get-code-example\` → \`layout\`
+3. **Header** — \`get-code-example\` → \`header\`
+4. **Home** — \`get-code-example\` → \`home-page\`
+5. **Products** — \`get-code-example\` → \`product-listing\`, then \`product-detail\`
+6. **Cart** — \`get-code-example\` → \`cart-page\`, then \`coupon-input\`
+7. **Checkout** — \`get-code-example\` → \`checkout-page\` | \`get-sdk-docs\` → topic: \`checkout\`
+8. **Payment** — \`get-code-example\` → \`stripe-payment\` / \`grow-payment\` / \`paypal-payment\`
+9. **Order Confirmation** — \`get-code-example\` → \`order-confirmation\`
+10. **Auth** — \`get-code-example\` → \`login-page\`, \`register-page\`, \`verify-email\`, \`oauth-callback\`
+11. **Account** — \`get-code-example\` → \`account-page\`
+
+**Additional tools:**
+- \`get-sdk-docs\` — Detailed API docs per topic (setup, products, cart, checkout, payment, auth, inventory, discounts, tax, etc.)
+- \`get-type-definitions\` — Full TypeScript type definitions for any SDK type
+- \`get-required-pages\` — Complete pages checklist with design guidelines
+- \`get-store-info\` — Fetch live store data (name, currency, product count)
+
+Start with step 1 — call \`get-code-example\` with useCase \`sdk-setup\` now!`;
 }
 
 /**
