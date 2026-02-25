@@ -607,7 +607,7 @@ import { useEffect, useState, useMemo } from 'react';
 import { useParams } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';
-import type { Product, ProductVariant, ProductImage } from 'brainerce';
+import type { Product, ProductVariant, ProductImage, ProductMetafield } from 'brainerce';
 import { getProductPriceInfo, getDescriptionContent } from 'brainerce';
 import { getClient } from '@/lib/brainerce';
 import { useCart } from '@/providers/store-provider';
@@ -616,6 +616,89 @@ import { LoadingSpinner } from '@/components/shared/loading-spinner';
 import { VariantSelector } from '@/components/products/variant-selector';
 import { StockBadge } from '@/components/products/stock-badge';
 import { cn } from '@/lib/utils';
+
+/** Render a metafield value based on its type */
+function MetafieldValue({ field }: { field: ProductMetafield }) {
+  switch (field.type) {
+    case 'IMAGE': {
+      if (!field.value) return <span className="text-muted-foreground">-</span>;
+      return (
+        <img
+          src={field.value}
+          alt={field.definitionName}
+          className="h-16 w-16 rounded object-cover"
+        />
+      );
+    }
+    case 'GALLERY': {
+      let urls: string[] = [];
+      try {
+        const parsed = JSON.parse(field.value);
+        urls = Array.isArray(parsed)
+          ? parsed.filter((u: unknown) => typeof u === 'string' && u)
+          : [];
+      } catch {
+        urls = field.value ? [field.value] : [];
+      }
+      if (urls.length === 0) return <span className="text-muted-foreground">-</span>;
+      return (
+        <div className="flex flex-wrap gap-2">
+          {urls.map((url, i) => (
+            <img
+              key={i}
+              src={url}
+              alt={\`\${field.definitionName} \${i + 1}\`}
+              className="h-16 w-16 rounded object-cover"
+            />
+          ))}
+        </div>
+      );
+    }
+    case 'URL':
+      return field.value ? (
+        <a
+          href={field.value}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-primary break-all hover:underline"
+        >
+          {field.value}
+        </a>
+      ) : (
+        <span className="text-muted-foreground">-</span>
+      );
+    case 'COLOR':
+      return field.value ? (
+        <span className="inline-flex items-center gap-2">
+          <span
+            className="border-border inline-block h-4 w-4 rounded-full border"
+            style={{ backgroundColor: field.value }}
+          />
+          {field.value}
+        </span>
+      ) : (
+        <span className="text-muted-foreground">-</span>
+      );
+    case 'BOOLEAN':
+      return <span>{field.value === 'true' ? 'Yes' : 'No'}</span>;
+    case 'DATE':
+    case 'DATETIME': {
+      if (!field.value) return <span className="text-muted-foreground">-</span>;
+      try {
+        const date = new Date(field.value);
+        return (
+          <span>
+            {field.type === 'DATETIME' ? date.toLocaleString() : date.toLocaleDateString()}
+          </span>
+        );
+      } catch {
+        return <span>{field.value}</span>;
+      }
+    }
+    default:
+      return <span>{field.value || '-'}</span>;
+  }
+}
 
 export default function ProductDetailPage() {
   const params = useParams();
@@ -935,7 +1018,9 @@ export default function ProductDetailPage() {
                       <td className="text-foreground whitespace-nowrap py-2 pe-4 font-medium">
                         {field.definitionName}
                       </td>
-                      <td className="text-muted-foreground py-2">{field.value}</td>
+                      <td className="text-muted-foreground py-2">
+                        <MetafieldValue field={field} />
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -1066,19 +1151,27 @@ import { Suspense, useEffect, useState, useCallback } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';
-import type { Checkout, ShippingRate, SetShippingAddressDto, ShippingDestinations } from 'brainerce';
+import type {
+  Checkout,
+  ShippingRate,
+  SetShippingAddressDto,
+  ShippingDestinations,
+  PickupLocation,
+} from 'brainerce';
 import { formatPrice } from 'brainerce';
 import { getClient } from '@/lib/brainerce';
 import { useStoreInfo, useAuth, useCart } from '@/providers/store-provider';
 import { CheckoutForm } from '@/components/checkout/checkout-form';
 import { ShippingStep } from '@/components/checkout/shipping-step';
 import { PaymentStep } from '@/components/checkout/payment-step';
+import { DeliveryMethodStep } from '@/components/checkout/delivery-method-step';
+import { PickupStep } from '@/components/checkout/pickup-step';
 import { TaxDisplay } from '@/components/checkout/tax-display';
 import { ReservationCountdown } from '@/components/cart/reservation-countdown';
 import { LoadingSpinner } from '@/components/shared/loading-spinner';
 import { cn } from '@/lib/utils';
 
-type CheckoutStep = 'address' | 'shipping' | 'payment';
+type CheckoutStep = 'method' | 'address' | 'shipping' | 'pickup' | 'payment';
 
 function CheckoutContent() {
   const searchParams = useSearchParams();
@@ -1095,6 +1188,8 @@ function CheckoutContent() {
   const [initializing, setInitializing] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [destinations, setDestinations] = useState<ShippingDestinations | null>(null);
+  const [pickupLocations, setPickupLocations] = useState<PickupLocation[]>([]);
+  const [deliveryType, setDeliveryType] = useState<'shipping' | 'pickup'>('shipping');
 
   // Check for returning from canceled payment
   const canceled = searchParams.get('canceled') === 'true';
@@ -1107,8 +1202,14 @@ function CheckoutContent() {
       setError(null);
       const client = getClient();
 
-      // Fetch shipping destinations for country/region dropdowns
-      client.getShippingDestinations().then(setDestinations).catch(() => {});
+      // Fetch shipping destinations and pickup locations in parallel
+      client
+        .getShippingDestinations()
+        .then(setDestinations)
+        .catch(() => {});
+
+      const locations = await client.getPickupLocations().catch(() => [] as PickupLocation[]);
+      setPickupLocations(locations);
 
       // If returning with existing checkout ID, resume it
       if (existingCheckoutId) {
@@ -1116,13 +1217,18 @@ function CheckoutContent() {
         setCheckout(existing);
 
         // Determine step based on checkout state
-        if (existing.shippingAddress && existing.shippingRateId) {
+        if (existing.deliveryType === 'pickup' && existing.pickupLocation) {
+          setDeliveryType('pickup');
+          setStep('payment');
+        } else if (existing.shippingAddress && existing.shippingRateId) {
           setStep('payment');
         } else if (existing.shippingAddress) {
           // Fetch shipping rates
           const rates = await client.getShippingRates(existing.id);
           setShippingRates(rates);
           setStep('shipping');
+        } else if (locations.length > 0) {
+          setStep('method');
         }
         return;
       }
@@ -1145,6 +1251,11 @@ function CheckoutContent() {
         }
       } else {
         setError('Your cart is empty.');
+      }
+
+      // If pickup locations exist, start with delivery method selection
+      if (locations.length > 0) {
+        setStep('method');
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to initialize checkout';
@@ -1203,6 +1314,60 @@ function CheckoutContent() {
     }
   }
 
+  // Handle delivery method selection
+  async function handleDeliveryTypeSelect(method: 'shipping' | 'pickup') {
+    if (!checkout) return;
+
+    try {
+      setLoading(true);
+      setError(null);
+      setDeliveryType(method);
+      const client = getClient();
+
+      await client.setDeliveryType(checkout.id, method);
+
+      if (method === 'shipping') {
+        setStep('address');
+      } else {
+        setStep('pickup');
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to set delivery method';
+      setError(message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // Handle pickup location selection
+  async function handlePickupSelect(
+    locationId: string,
+    customerInfo: { email: string; firstName?: string; lastName?: string; phone?: string }
+  ) {
+    if (!checkout) return;
+
+    try {
+      setLoading(true);
+      setError(null);
+      const client = getClient();
+
+      const updated = await client.selectPickupLocation(checkout.id, {
+        pickupRateId: locationId,
+        email: customerInfo.email,
+        firstName: customerInfo.firstName,
+        lastName: customerInfo.lastName,
+        phone: customerInfo.phone,
+      });
+      setCheckout(updated);
+      setStep('payment');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to select pickup location';
+      setError(message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
   if (initializing) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
@@ -1244,11 +1409,25 @@ function CheckoutContent() {
     );
   }
 
-  const steps: { key: CheckoutStep; label: string; number: number }[] = [
-    { key: 'address', label: 'Address', number: 1 },
-    { key: 'shipping', label: 'Shipping', number: 2 },
-    { key: 'payment', label: 'Payment', number: 3 },
-  ];
+  const steps: { key: CheckoutStep; label: string }[] =
+    pickupLocations.length > 0
+      ? deliveryType === 'pickup'
+        ? [
+            { key: 'method', label: 'Method' },
+            { key: 'pickup', label: 'Pickup' },
+            { key: 'payment', label: 'Payment' },
+          ]
+        : [
+            { key: 'method', label: 'Method' },
+            { key: 'address', label: 'Address' },
+            { key: 'shipping', label: 'Shipping' },
+            { key: 'payment', label: 'Payment' },
+          ]
+      : [
+          { key: 'address', label: 'Address' },
+          { key: 'shipping', label: 'Shipping' },
+          { key: 'payment', label: 'Payment' },
+        ];
 
   const currentStepIndex = steps.findIndex((s) => s.key === step);
 
@@ -1301,7 +1480,7 @@ function CheckoutContent() {
                     />
                   </svg>
                 ) : (
-                  s.number
+                  index + 1
                 )}
               </div>
               <span
@@ -1329,10 +1508,29 @@ function CheckoutContent() {
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
         {/* Main content */}
         <div className="lg:col-span-2">
-          {/* Step 1: Address */}
+          {/* Delivery Method */}
+          {step === 'method' && (
+            <div>
+              <h2 className="text-foreground mb-4 text-lg font-semibold">Delivery Method</h2>
+              <DeliveryMethodStep onSelect={handleDeliveryTypeSelect} />
+            </div>
+          )}
+
+          {/* Address */}
           {step === 'address' && (
             <div>
-              <h2 className="text-foreground mb-4 text-lg font-semibold">Shipping Address</h2>
+              <div className="mb-4 flex items-center justify-between">
+                <h2 className="text-foreground text-lg font-semibold">Shipping Address</h2>
+                {pickupLocations.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setStep('method')}
+                    className="text-primary text-sm hover:underline"
+                  >
+                    Change method
+                  </button>
+                )}
+              </div>
               <CheckoutForm
                 onSubmit={handleAddressSubmit}
                 loading={loading}
@@ -1380,17 +1578,39 @@ function CheckoutContent() {
             </div>
           )}
 
-          {/* Step 3: Payment */}
+          {/* Pickup */}
+          {step === 'pickup' && (
+            <div>
+              <div className="mb-4 flex items-center justify-between">
+                <h2 className="text-foreground text-lg font-semibold">Pickup Location</h2>
+                <button
+                  type="button"
+                  onClick={() => setStep('method')}
+                  className="text-primary text-sm hover:underline"
+                >
+                  Change method
+                </button>
+              </div>
+              <PickupStep
+                locations={pickupLocations}
+                onSelect={handlePickupSelect}
+                loading={loading}
+                initialEmail={checkout?.email || ''}
+              />
+            </div>
+          )}
+
+          {/* Payment */}
           {step === 'payment' && checkout && (
             <div>
               <div className="mb-4 flex items-center justify-between">
                 <h2 className="text-foreground text-lg font-semibold">Payment</h2>
                 <button
                   type="button"
-                  onClick={() => setStep('shipping')}
+                  onClick={() => setStep(deliveryType === 'pickup' ? 'pickup' : 'shipping')}
                   className="text-primary text-sm hover:underline"
                 >
-                  Change shipping
+                  {deliveryType === 'pickup' ? 'Change pickup' : 'Change shipping'}
                 </button>
               </div>
 
@@ -1484,11 +1704,18 @@ function CheckoutContent() {
                   </div>
                 )}
 
-                {parseFloat(checkout.shippingAmount) > 0 && (
+                {(parseFloat(checkout.shippingAmount) > 0 ||
+                  checkout.deliveryType === 'pickup') && (
                   <div className="flex items-center justify-between">
-                    <span className="text-muted-foreground">Shipping</span>
+                    <span className="text-muted-foreground">
+                      {checkout.deliveryType === 'pickup' ? 'Pickup' : 'Shipping'}
+                    </span>
                     <span className="text-foreground">
-                      {formatPrice(parseFloat(checkout.shippingAmount), { currency }) as string}
+                      {parseFloat(checkout.shippingAmount) === 0
+                        ? 'Free'
+                        : (formatPrice(parseFloat(checkout.shippingAmount), {
+                            currency,
+                          }) as string)}
                     </span>
                   </div>
                 )}
@@ -3610,11 +3837,32 @@ export function ShippingStep({
 
   'src/components/checkout/payment-step.tsx': `'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef, useCallback } from 'react';
 import type { PaymentIntent } from 'brainerce';
 import { getClient } from '@/lib/brainerce';
 import { LoadingSpinner } from '@/components/shared/loading-spinner';
 import { cn } from '@/lib/utils';
+
+declare global {
+  interface Window {
+    growPayment?: {
+      init: (config: {
+        environment: string;
+        version: number;
+        events: {
+          onSuccess?: (response: unknown) => void;
+          onFailure?: (response: unknown) => void;
+          onError?: (response: unknown) => void;
+          onTimeout?: (response: unknown) => void;
+          onWalletChange?: (state: string) => void;
+        };
+      }) => void;
+      renderPaymentOptions: (authCode: string) => void;
+    };
+  }
+}
+
+const GROW_SDK_URL = 'https://cdn.meshulam.co.il/sdk/gs.min.js';
 
 interface PaymentStepProps {
   checkoutId: string;
@@ -3625,6 +3873,106 @@ export function PaymentStep({ checkoutId, className }: PaymentStepProps) {
   const [paymentIntent, setPaymentIntent] = useState<PaymentIntent | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [growReady, setGrowReady] = useState(false);
+  const growContainerRef = useRef<HTMLDivElement>(null);
+  const growInitialized = useRef(false);
+
+  const handleGrowSuccess = useCallback(
+    (response: unknown) => {
+      console.log('Grow payment success:', response);
+      window.location.href = \`/order-confirmation?checkout_id=\${checkoutId}\`;
+    },
+    [checkoutId]
+  );
+
+  const handleGrowFailure = useCallback((response: unknown) => {
+    console.error('Grow payment failure:', response);
+    const msg =
+      (response as { message?: string })?.message || 'Payment failed. Please try again.';
+    setError(msg);
+  }, []);
+
+  const handleGrowError = useCallback((response: unknown) => {
+    console.error('Grow payment error:', response);
+    const msg =
+      (response as { message?: string })?.message ||
+      'A payment error occurred. Please try again.';
+    setError(msg);
+  }, []);
+
+  // Load Grow SDK script
+  const loadGrowSdk = useCallback((): Promise<void> => {
+    return new Promise((resolve, reject) => {
+      if (window.growPayment) {
+        resolve();
+        return;
+      }
+
+      const existing = document.querySelector(\`script[src="\${GROW_SDK_URL}"]\`);
+      if (existing) {
+        existing.addEventListener('load', () => resolve());
+        return;
+      }
+
+      const script = document.createElement('script');
+      script.type = 'text/javascript';
+      script.async = true;
+      script.src = GROW_SDK_URL;
+      script.onload = () => resolve();
+      script.onerror = () => reject(new Error('Failed to load Grow payment SDK'));
+      document.head.appendChild(script);
+    });
+  }, []);
+
+  // Initialize Grow SDK and render payment wallet
+  // clientSecret format: "ENV|authCode" where ENV is "DEV" or "PRODUCTION"
+  const initGrow = useCallback(
+    async (clientSecret: string) => {
+      if (growInitialized.current) return;
+      growInitialized.current = true;
+
+      try {
+        // Parse environment and authCode from clientSecret
+        const pipeIndex = clientSecret.indexOf('|');
+        const growEnv = pipeIndex !== -1 ? clientSecret.substring(0, pipeIndex) : 'PRODUCTION';
+        const authCode = pipeIndex !== -1 ? clientSecret.substring(pipeIndex + 1) : clientSecret;
+
+        await loadGrowSdk();
+
+        // Wait for growPayment to be available (SDK may need a tick after script load)
+        let retries = 0;
+        while (!window.growPayment && retries < 20) {
+          await new Promise((r) => setTimeout(r, 100));
+          retries++;
+        }
+
+        if (!window.growPayment) {
+          throw new Error('Grow SDK not available after loading');
+        }
+
+        window.growPayment.init({
+          environment: growEnv,
+          version: 1,
+          events: {
+            onSuccess: handleGrowSuccess,
+            onFailure: handleGrowFailure,
+            onError: handleGrowError,
+            onWalletChange: (state: string) => {
+              console.log('Grow wallet state:', state);
+            },
+          },
+        });
+
+        window.growPayment.renderPaymentOptions(authCode);
+        setGrowReady(true);
+      } catch (err) {
+        growInitialized.current = false;
+        const message = err instanceof Error ? err.message : 'Failed to load payment form';
+        setError(message);
+      }
+    },
+    [loadGrowSdk, handleGrowSuccess, handleGrowFailure, handleGrowError]
+  );
 
   useEffect(() => {
     async function createIntent() {
@@ -3643,15 +3991,11 @@ export function PaymentStep({ checkoutId, className }: PaymentStepProps) {
 
         setPaymentIntent(intent);
 
-        // Auto-redirect based on provider
+        // Auto-redirect for Stripe
         if (intent.provider === 'stripe') {
-          // For Stripe with checkout sessions, clientSecret is the checkout URL
-          // Redirect to Stripe Checkout
-          window.location.href = intent.clientSecret;
-        } else if (intent.provider === 'grow') {
-          // Grow uses a payment page URL as clientSecret
           window.location.href = intent.clientSecret;
         }
+        // Grow: SDK renders in-page — handled below via initGrow
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Failed to create payment';
         setError(message);
@@ -3663,6 +4007,13 @@ export function PaymentStep({ checkoutId, className }: PaymentStepProps) {
     createIntent();
   }, [checkoutId]);
 
+  // When we have a Grow payment intent, initialize the SDK
+  useEffect(() => {
+    if (paymentIntent?.provider === 'grow' && paymentIntent.clientSecret) {
+      initGrow(paymentIntent.clientSecret);
+    }
+  }, [paymentIntent, initGrow]);
+
   if (loading) {
     return (
       <div className={cn('flex flex-col items-center justify-center py-12', className)}>
@@ -3673,7 +4024,6 @@ export function PaymentStep({ checkoutId, className }: PaymentStepProps) {
   }
 
   if (error) {
-    // Check if it's a "no payment provider" error
     const isNotConfigured =
       error.toLowerCase().includes('not configured') ||
       error.toLowerCase().includes('no payment') ||
@@ -3706,19 +4056,27 @@ export function PaymentStep({ checkoutId, className }: PaymentStepProps) {
     );
   }
 
-  // Redirecting state
-  if (paymentIntent) {
-    const providerName =
-      paymentIntent.provider === 'stripe'
-        ? 'Stripe'
-        : paymentIntent.provider === 'grow'
-          ? 'payment provider'
-          : 'payment provider';
+  // Grow: render the SDK wallet container
+  if (paymentIntent?.provider === 'grow') {
+    return (
+      <div className={cn('py-4', className)}>
+        {!growReady && (
+          <div className="flex flex-col items-center justify-center py-8">
+            <LoadingSpinner size="lg" />
+            <p className="text-muted-foreground mt-4 text-sm">Loading payment options...</p>
+          </div>
+        )}
+        <div ref={growContainerRef} id="grow-payment-container" />
+      </div>
+    );
+  }
 
+  // Stripe/other redirect-based: show redirecting state
+  if (paymentIntent) {
     return (
       <div className={cn('flex flex-col items-center justify-center py-12', className)}>
         <LoadingSpinner size="lg" />
-        <p className="text-muted-foreground mt-4 text-sm">Redirecting to {providerName}...</p>
+        <p className="text-muted-foreground mt-4 text-sm">Redirecting to payment provider...</p>
         <p className="text-muted-foreground mt-2 text-xs">
           If you are not redirected automatically,{' '}
           <a href={paymentIntent.clientSecret} className="text-primary hover:underline">
@@ -3778,7 +4136,7 @@ export function TaxDisplay({ addressSet, taxAmount, taxBreakdown, className }: T
       </div>
 
       {/* Tax breakdown details */}
-      {taxBreakdown && taxBreakdown.breakdown.length > 0 && tax > 0 && (
+      {taxBreakdown && taxBreakdown.breakdown?.length > 0 && tax > 0 && (
         <div className="space-y-0.5 ps-4">
           {taxBreakdown.breakdown.map((item, index) => (
             <div
