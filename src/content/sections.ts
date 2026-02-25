@@ -534,8 +534,36 @@ function ProductDescription({ product }: { product: Product }) {
 
 ### Metafields (Custom Product Fields) — display on product detail!
 
+**IMPORTANT: Render metafield values based on \`mf.type\`!** Don't just display \`mf.value\` as text for all types.
+
 \`\`\`typescript
 import { getProductMetafieldValue } from 'brainerce';
+import type { ProductMetafield } from 'brainerce';
+
+// Type-aware renderer — MUST switch on mf.type!
+function MetafieldValue({ field }: { field: ProductMetafield }) {
+  switch (field.type) {
+    case 'IMAGE':
+      return field.value ? <img src={field.value} alt={field.definitionName} className="h-16 w-16 rounded object-cover" /> : <>-</>;
+    case 'GALLERY': {
+      let urls: string[] = [];
+      try { urls = JSON.parse(field.value); } catch { urls = field.value ? [field.value] : []; }
+      return urls.length > 0 ? <div className="flex gap-2">{urls.map((url, i) => <img key={i} src={url} alt={\`\${field.definitionName} \${i+1}\`} className="h-16 w-16 rounded object-cover" />)}</div> : <>-</>;
+    }
+    case 'URL':
+      return field.value ? <a href={field.value} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">{field.value}</a> : <>-</>;
+    case 'COLOR':
+      return field.value ? <span className="inline-flex items-center gap-2"><span className="inline-block h-4 w-4 rounded-full border" style={{ backgroundColor: field.value }} />{field.value}</span> : <>-</>;
+    case 'BOOLEAN':
+      return <>{field.value === 'true' ? 'Yes' : 'No'}</>;
+    case 'DATE':
+      return field.value ? <>{new Date(field.value).toLocaleDateString()}</> : <>-</>;
+    case 'DATETIME':
+      return field.value ? <>{new Date(field.value).toLocaleString()}</> : <>-</>;
+    default: // TEXT, TEXTAREA, NUMBER, DIMENSION, WEIGHT, JSON
+      return <>{field.value || '-'}</>;
+  }
+}
 
 // Display all custom fields as a spec table
 {product.metafields?.length > 0 && (
@@ -543,7 +571,7 @@ import { getProductMetafieldValue } from 'brainerce';
     {product.metafields.map(mf => (
       <tr key={mf.id}>
         <td className="font-medium">{mf.definitionName}</td>
-        <td>{mf.value}</td>
+        <td><MetafieldValue field={mf} /></td>
       </tr>
     ))}
   </table>
@@ -553,7 +581,7 @@ import { getProductMetafieldValue } from 'brainerce';
 const material = getProductMetafieldValue(product, 'material');
 \`\`\`
 
-**Metafield fields:** \`definitionName\` (display label), \`definitionKey\` (lookup key), \`value\`, \`type\` (text, number, boolean, etc.)
+**Metafield fields:** \`definitionName\` (display label), \`definitionKey\` (lookup key), \`value\`, \`type\` (IMAGE, GALLERY, URL, COLOR, BOOLEAN, DATE, DATETIME, TEXT, TEXTAREA, NUMBER, DIMENSION, WEIGHT, JSON)
 
 ### Categories
 
