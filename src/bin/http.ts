@@ -123,10 +123,15 @@ async function main() {
     // GET /sse → establish SSE stream
     if (req.url === '/sse' && req.method === 'GET') {
       try {
+        // Tell reverse proxies (Caddy/Traefik/Nginx) not to buffer SSE streams
+        res.setHeader('X-Accel-Buffering', 'no');
+        res.setHeader('Cache-Control', 'no-cache, no-transform');
+        res.setHeader('Connection', 'keep-alive');
+
         const transport = new SSEServerTransport('/messages', res);
         const sessionId = transport.sessionId;
 
-        // Keep-alive: send SSE comment every 25s to prevent proxy idle timeout
+        // Keep-alive: send SSE comment every 10s to prevent proxy idle timeout
         const keepAliveTimer = setInterval(() => {
           try {
             if (!res.writableEnded) {
