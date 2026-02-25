@@ -38,8 +38,6 @@ function parseBody(req: IncomingMessage): Promise<unknown> {
 }
 
 async function main() {
-  const mcpServer = createServer();
-
   // Track SSE sessions for message routing
   const sseSessions = new Map<string, SseSession>();
 
@@ -100,13 +98,14 @@ async function main() {
       return;
     }
 
-    // ── Streamable HTTP (modern) ── POST /mcp ──────────────────────────
+    // ── Streamable HTTP (modern) ── /mcp ───────────────────────────────
     if (req.url === '/mcp') {
       try {
+        const server = createServer();
         const transport = new StreamableHTTPServerTransport({
-          sessionIdGenerator: undefined, // Stateless
+          sessionIdGenerator: undefined, // Stateless — new server per request
         });
-        await mcpServer.connect(transport);
+        await server.connect(transport);
         await transport.handleRequest(req, res);
       } catch (error) {
         console.error('MCP request error:', error);
