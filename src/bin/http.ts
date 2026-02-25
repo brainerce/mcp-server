@@ -6,8 +6,8 @@ import { createServer } from '../server.js';
 const PORT = parseInt(process.env.PORT || '3100', 10);
 const CORS_ORIGIN = process.env.CORS_ORIGIN || '*';
 
-// SSE keep-alive: send a comment every 25s to prevent proxy/LB idle timeouts
-const SSE_KEEPALIVE_MS = 25_000;
+// SSE keep-alive: send a comment every 10s to prevent proxy/LB idle timeouts
+const SSE_KEEPALIVE_MS = 10_000;
 // Max session lifetime: 4 hours (prevents stale sessions from leaking memory)
 const SESSION_MAX_AGE_MS = 4 * 60 * 60 * 1000;
 
