@@ -1066,7 +1066,7 @@ import { Suspense, useEffect, useState, useCallback } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';
-import type { Checkout, ShippingRate, SetShippingAddressDto } from 'brainerce';
+import type { Checkout, ShippingRate, SetShippingAddressDto, ShippingDestinations } from 'brainerce';
 import { formatPrice } from 'brainerce';
 import { getClient } from '@/lib/brainerce';
 import { useStoreInfo, useAuth, useCart } from '@/providers/store-provider';
@@ -1094,6 +1094,7 @@ function CheckoutContent() {
   const [loading, setLoading] = useState(false);
   const [initializing, setInitializing] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [destinations, setDestinations] = useState<ShippingDestinations | null>(null);
 
   // Check for returning from canceled payment
   const canceled = searchParams.get('canceled') === 'true';
@@ -1105,6 +1106,9 @@ function CheckoutContent() {
       setInitializing(true);
       setError(null);
       const client = getClient();
+
+      // Fetch shipping destinations for country/region dropdowns
+      client.getShippingDestinations().then(setDestinations).catch(() => {});
 
       // If returning with existing checkout ID, resume it
       if (existingCheckoutId) {
@@ -1332,6 +1336,7 @@ function CheckoutContent() {
               <CheckoutForm
                 onSubmit={handleAddressSubmit}
                 loading={loading}
+                destinations={destinations}
                 initialValues={
                   checkout?.shippingAddress
                     ? {
@@ -3189,13 +3194,14 @@ export function ReservationCountdown({ reservation, className }: ReservationCoun
   'src/components/checkout/checkout-form.tsx': `'use client';
 
 import { useState } from 'react';
-import type { SetShippingAddressDto } from 'brainerce';
+import type { SetShippingAddressDto, ShippingDestinations } from 'brainerce';
 import { cn } from '@/lib/utils';
 
 interface CheckoutFormProps {
   onSubmit: (address: SetShippingAddressDto) => void;
   loading?: boolean;
   initialValues?: Partial<SetShippingAddressDto>;
+  destinations?: ShippingDestinations | null;
   className?: string;
 }
 
@@ -3203,6 +3209,7 @@ export function CheckoutForm({
   onSubmit,
   loading = false,
   initialValues,
+  destinations,
   className,
 }: CheckoutFormProps) {
   const [formData, setFormData] = useState<SetShippingAddressDto>({
@@ -3218,6 +3225,10 @@ export function CheckoutForm({
     phone: initialValues?.phone || '',
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const hasCountryOptions = destinations && destinations.countries.length > 0;
+  const countryRegions = destinations?.regions[formData.country];
+  const hasRegionOptions = countryRegions && countryRegions.length > 0;
 
   function validate(): boolean {
     const newErrors: Record<string, string> = {};
@@ -3259,7 +3270,14 @@ export function CheckoutForm({
   }
 
   function updateField(field: keyof SetShippingAddressDto, value: string) {
-    setFormData((prev) => ({ ...prev, [field]: value }));
+    setFormData((prev) => {
+      const next = { ...prev, [field]: value };
+      // Reset region when country changes
+      if (field === 'country' && value !== prev.country) {
+        next.region = '';
+      }
+      return next;
+    });
     if (errors[field]) {
       setErrors((prev) => {
         const next = { ...prev };
@@ -3268,6 +3286,11 @@ export function CheckoutForm({
       });
     }
   }
+
+  const inputClass =
+    'bg-background text-foreground placeholder:text-muted-foreground focus:ring-primary/20 focus:border-primary h-10 w-full rounded border px-3 text-sm focus:outline-none focus:ring-2';
+  const selectClass =
+    'bg-background text-foreground focus:ring-primary/20 focus:border-primary h-10 w-full appearance-none rounded border px-3 text-sm focus:outline-none focus:ring-2';
 
   return (
     <form onSubmit={handleSubmit} className={cn('space-y-4', className)}>
@@ -3281,10 +3304,7 @@ export function CheckoutForm({
           type="email"
           value={formData.email}
           onChange={(e) => updateField('email', e.target.value)}
-          className={cn(
-            'bg-background text-foreground placeholder:text-muted-foreground focus:ring-primary/20 focus:border-primary h-10 w-full rounded border px-3 text-sm focus:outline-none focus:ring-2',
-            errors.email ? 'border-destructive' : 'border-border'
-          )}
+          className={cn(inputClass, errors.email ? 'border-destructive' : 'border-border')}
           placeholder="your@email.com"
         />
         {errors.email && <p className="text-destructive mt-1 text-xs">{errors.email}</p>}
@@ -3301,10 +3321,7 @@ export function CheckoutForm({
             type="text"
             value={formData.firstName}
             onChange={(e) => updateField('firstName', e.target.value)}
-            className={cn(
-              'bg-background text-foreground placeholder:text-muted-foreground focus:ring-primary/20 focus:border-primary h-10 w-full rounded border px-3 text-sm focus:outline-none focus:ring-2',
-              errors.firstName ? 'border-destructive' : 'border-border'
-            )}
+            className={cn(inputClass, errors.firstName ? 'border-destructive' : 'border-border')}
           />
           {errors.firstName && <p className="text-destructive mt-1 text-xs">{errors.firstName}</p>}
         </div>
@@ -3318,12 +3335,72 @@ export function CheckoutForm({
             type="text"
             value={formData.lastName}
             onChange={(e) => updateField('lastName', e.target.value)}
-            className={cn(
-              'bg-background text-foreground placeholder:text-muted-foreground focus:ring-primary/20 focus:border-primary h-10 w-full rounded border px-3 text-sm focus:outline-none focus:ring-2',
-              errors.lastName ? 'border-destructive' : 'border-border'
-            )}
+            className={cn(inputClass, errors.lastName ? 'border-destructive' : 'border-border')}
           />
           {errors.lastName && <p className="text-destructive mt-1 text-xs">{errors.lastName}</p>}
+        </div>
+      </div>
+
+      {/* Country + Region row */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div>
+          <label htmlFor="country" className="text-foreground mb-1 block text-sm font-medium">
+            Country <span className="text-destructive">*</span>
+          </label>
+          {hasCountryOptions ? (
+            <select
+              id="country"
+              value={formData.country}
+              onChange={(e) => updateField('country', e.target.value)}
+              className={cn(selectClass, errors.country ? 'border-destructive' : 'border-border')}
+            >
+              <option value="">Select country</option>
+              {destinations.countries.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <input
+              id="country"
+              type="text"
+              value={formData.country}
+              onChange={(e) => updateField('country', e.target.value)}
+              className={cn(inputClass, errors.country ? 'border-destructive' : 'border-border')}
+              placeholder="e.g. US, IL, GB"
+            />
+          )}
+          {errors.country && <p className="text-destructive mt-1 text-xs">{errors.country}</p>}
+        </div>
+
+        <div>
+          <label htmlFor="region" className="text-foreground mb-1 block text-sm font-medium">
+            State / Region
+          </label>
+          {hasRegionOptions ? (
+            <select
+              id="region"
+              value={formData.region || ''}
+              onChange={(e) => updateField('region', e.target.value)}
+              className={cn(selectClass, 'border-border')}
+            >
+              <option value="">Select region</option>
+              {countryRegions.map((r) => (
+                <option key={r.code} value={r.code}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <input
+              id="region"
+              type="text"
+              value={formData.region || ''}
+              onChange={(e) => updateField('region', e.target.value)}
+              className={cn(inputClass, 'border-border')}
+            />
+          )}
         </div>
       </div>
 
@@ -3337,10 +3414,7 @@ export function CheckoutForm({
           type="text"
           value={formData.line1}
           onChange={(e) => updateField('line1', e.target.value)}
-          className={cn(
-            'bg-background text-foreground placeholder:text-muted-foreground focus:ring-primary/20 focus:border-primary h-10 w-full rounded border px-3 text-sm focus:outline-none focus:ring-2',
-            errors.line1 ? 'border-destructive' : 'border-border'
-          )}
+          className={cn(inputClass, errors.line1 ? 'border-destructive' : 'border-border')}
           placeholder="Street address"
         />
         {errors.line1 && <p className="text-destructive mt-1 text-xs">{errors.line1}</p>}
@@ -3356,12 +3430,12 @@ export function CheckoutForm({
           type="text"
           value={formData.line2 || ''}
           onChange={(e) => updateField('line2', e.target.value)}
-          className="border-border bg-background text-foreground placeholder:text-muted-foreground focus:ring-primary/20 focus:border-primary h-10 w-full rounded border px-3 text-sm focus:outline-none focus:ring-2"
+          className={cn(inputClass, 'border-border')}
           placeholder="Apt, suite, unit, etc. (optional)"
         />
       </div>
 
-      {/* City + Region row */}
+      {/* City + Postal code row */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor="city" className="text-foreground mb-1 block text-sm font-medium">
@@ -3372,30 +3446,11 @@ export function CheckoutForm({
             type="text"
             value={formData.city}
             onChange={(e) => updateField('city', e.target.value)}
-            className={cn(
-              'bg-background text-foreground placeholder:text-muted-foreground focus:ring-primary/20 focus:border-primary h-10 w-full rounded border px-3 text-sm focus:outline-none focus:ring-2',
-              errors.city ? 'border-destructive' : 'border-border'
-            )}
+            className={cn(inputClass, errors.city ? 'border-destructive' : 'border-border')}
           />
           {errors.city && <p className="text-destructive mt-1 text-xs">{errors.city}</p>}
         </div>
 
-        <div>
-          <label htmlFor="region" className="text-foreground mb-1 block text-sm font-medium">
-            State / Region
-          </label>
-          <input
-            id="region"
-            type="text"
-            value={formData.region || ''}
-            onChange={(e) => updateField('region', e.target.value)}
-            className="border-border bg-background text-foreground placeholder:text-muted-foreground focus:ring-primary/20 focus:border-primary h-10 w-full rounded border px-3 text-sm focus:outline-none focus:ring-2"
-          />
-        </div>
-      </div>
-
-      {/* Postal code + Country row */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor="postalCode" className="text-foreground mb-1 block text-sm font-medium">
             Postal Code <span className="text-destructive">*</span>
@@ -3405,32 +3460,11 @@ export function CheckoutForm({
             type="text"
             value={formData.postalCode}
             onChange={(e) => updateField('postalCode', e.target.value)}
-            className={cn(
-              'bg-background text-foreground placeholder:text-muted-foreground focus:ring-primary/20 focus:border-primary h-10 w-full rounded border px-3 text-sm focus:outline-none focus:ring-2',
-              errors.postalCode ? 'border-destructive' : 'border-border'
-            )}
+            className={cn(inputClass, errors.postalCode ? 'border-destructive' : 'border-border')}
           />
           {errors.postalCode && (
             <p className="text-destructive mt-1 text-xs">{errors.postalCode}</p>
           )}
-        </div>
-
-        <div>
-          <label htmlFor="country" className="text-foreground mb-1 block text-sm font-medium">
-            Country <span className="text-destructive">*</span>
-          </label>
-          <input
-            id="country"
-            type="text"
-            value={formData.country}
-            onChange={(e) => updateField('country', e.target.value)}
-            className={cn(
-              'bg-background text-foreground placeholder:text-muted-foreground focus:ring-primary/20 focus:border-primary h-10 w-full rounded border px-3 text-sm focus:outline-none focus:ring-2',
-              errors.country ? 'border-destructive' : 'border-border'
-            )}
-            placeholder="e.g. US, IL, GB"
-          />
-          {errors.country && <p className="text-destructive mt-1 text-xs">{errors.country}</p>}
         </div>
       </div>
 
@@ -3444,7 +3478,7 @@ export function CheckoutForm({
           type="tel"
           value={formData.phone || ''}
           onChange={(e) => updateField('phone', e.target.value)}
-          className="border-border bg-background text-foreground placeholder:text-muted-foreground focus:ring-primary/20 focus:border-primary h-10 w-full rounded border px-3 text-sm focus:outline-none focus:ring-2"
+          className={cn(inputClass, 'border-border')}
           placeholder="+1234567890 (optional)"
         />
       </div>
