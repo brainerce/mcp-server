@@ -3863,6 +3863,7 @@ declare global {
 }
 
 const GROW_SDK_URL = 'https://cdn.meshulam.co.il/sdk/gs.min.js';
+const APPLE_PAY_SDK_URL = 'https://meshulam.co.il/_media/js/apple_pay_sdk/sdk.min.js';
 
 interface PaymentStepProps {
   checkoutId: string;
@@ -3878,8 +3879,15 @@ export function PaymentStep({ checkoutId, className }: PaymentStepProps) {
   const growInitialized = useRef(false);
 
   const handleGrowSuccess = useCallback(
-    (response: unknown) => {
-      console.log('Grow payment success:', response);
+    async (response: unknown) => {
+      console.info('Grow payment success:', response);
+      try {
+        const client = getClient();
+        const data = (response as { data?: { confirmation_number?: string } })?.data;
+        await client.confirmGrowPayment(checkoutId, data?.confirmation_number);
+      } catch (err) {
+        console.warn('Failed to confirm Grow payment with backend:', err);
+      }
       window.location.href = \`/order-confirmation?checkout_id=\${checkoutId}\`;
     },
     [checkoutId]
@@ -3900,29 +3908,31 @@ export function PaymentStep({ checkoutId, className }: PaymentStepProps) {
     setError(msg);
   }, []);
 
-  // Load Grow SDK script
-  const loadGrowSdk = useCallback((): Promise<void> => {
-    return new Promise((resolve, reject) => {
-      if (window.growPayment) {
+  // Load a script tag if not already present
+  const loadScript = useCallback((src: string): Promise<void> => {
+    return new Promise((resolve) => {
+      if (document.querySelector(\`script[src="\${src}"]\`)) {
         resolve();
         return;
       }
-
-      const existing = document.querySelector(\`script[src="\${GROW_SDK_URL}"]\`);
-      if (existing) {
-        existing.addEventListener('load', () => resolve());
-        return;
-      }
-
       const script = document.createElement('script');
-      script.type = 'text/javascript';
+      script.src = src;
       script.async = true;
-      script.src = GROW_SDK_URL;
       script.onload = () => resolve();
-      script.onerror = () => reject(new Error('Failed to load Grow payment SDK'));
+      script.onerror = () => resolve(); // Non-blocking
       document.head.appendChild(script);
     });
   }, []);
+
+  // Load Grow SDK script (and Apple Pay SDK for Apple Pay support)
+  const loadGrowSdk = useCallback(async (): Promise<void> => {
+    // Load Apple Pay SDK first (optional — needed for Apple Pay in Grow wallet)
+    await loadScript(APPLE_PAY_SDK_URL);
+
+    if (window.growPayment) return;
+
+    await loadScript(GROW_SDK_URL);
+  }, [loadScript]);
 
   // Initialize Grow SDK and render payment wallet
   // clientSecret format: "ENV|authCode" where ENV is "DEV" or "PRODUCTION"
