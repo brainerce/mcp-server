@@ -926,6 +926,22 @@ const auth = await client.loginCustomer({ email, password });
 // Same requiresVerification check as register!
 \`\`\`
 
+### Forgot Password (/forgot-password) — ALWAYS CREATE THIS PAGE
+
+\`\`\`typescript
+await client.forgotPassword(email);
+// Always shows success message (prevents email enumeration)
+// Email with reset link sent if account exists
+\`\`\`
+
+### Reset Password (/reset-password) — ALWAYS CREATE THIS PAGE
+
+\`\`\`typescript
+const token = new URLSearchParams(window.location.search).get('token');
+await client.resetPassword(token!, newPassword);
+// On success: redirect to /login
+\`\`\`
+
 ### Verify Email (/verify-email) — ALWAYS CREATE THIS PAGE
 
 Even if verification is currently disabled, the store owner can enable it at any time.

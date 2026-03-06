@@ -3,7 +3,7 @@ import { z } from 'zod';
 export const GET_REQUIRED_PAGES_NAME = 'get-required-pages';
 
 export const GET_REQUIRED_PAGES_DESCRIPTION =
-  'Get the required pages checklist for a Brainerce store. Returns the 11 required pages plus header component that every store must implement.';
+  'Get the required pages checklist for a Brainerce store. Returns the 13 required pages plus header component that every store must implement.';
 
 export const GET_REQUIRED_PAGES_SCHEMA = {
   format: z
@@ -13,7 +13,7 @@ export const GET_REQUIRED_PAGES_SCHEMA = {
     .describe('Output format: "checklist" for a quick list, "detailed" for full descriptions'),
 };
 
-const CHECKLIST = `# Required Pages Checklist (11 pages + header)
+const CHECKLIST = `# Required Pages Checklist (13 pages + header)
 
 - [ ] **Home** (\`/\`) — Hero, featured products, categories
 - [ ] **Products** (\`/products\`) — Product list with infinite scroll (50/page)
@@ -24,6 +24,8 @@ const CHECKLIST = `# Required Pages Checklist (11 pages + header)
 - [ ] **Login** (\`/login\`) — Email/password + OAuth buttons
 - [ ] **Register** (\`/register\`) — Registration form + OAuth buttons
 - [ ] **Verify Email** (\`/verify-email\`) — 6-digit code + resend (ALWAYS build this!)
+- [ ] **Forgot Password** (\`/forgot-password\`) — Email input, request reset link (ALWAYS build this!)
+- [ ] **Reset Password** (\`/reset-password\`) — Token + new password form (ALWAYS build this!)
 - [ ] **OAuth Callback** (\`/auth/callback\`) — Extract token from URL params
 - [ ] **Account** (\`/account\`) — Profile + order history (protected)
 - [ ] **Header** — Logo, nav, cart icon with count, search autocomplete`;
@@ -106,19 +108,36 @@ const DETAILED = `# Required Pages — Detailed Guide
 - "Resend Code" button (\`resendVerificationEmail()\`)
 - Auto-redirect to /account on success
 
-## 10. OAuth Callback (\`/auth/callback\`)
+## 10. Forgot Password (\`/forgot-password\`)
+- ALWAYS build this page
+- Email input form
+- Call \`client.forgotPassword(email)\`
+- Show success message regardless (prevents email enumeration)
+- "Forgot password?" link on Login page
+- "Back to Login" link
+
+## 11. Reset Password (\`/reset-password\`)
+- ALWAYS build this page
+- Read \`token\` from URL query params
+- New password + confirm password inputs
+- Password requirements: 8+ chars, upper, lower, number, special
+- Call \`client.resetPassword(token, newPassword)\`
+- On success: redirect to \`/login\` with success message
+- Handle expired/invalid token errors
+
+## 12. OAuth Callback (\`/auth/callback\`)
 - Read \`oauth_success\`, \`token\` from URL params
 - Store token in localStorage
 - Handle \`oauth_error\` param
 - Redirect to /account on success
 
-## 11. Account (\`/account\`)
+## 13. Account (\`/account\`)
 - Protected page (redirect to /login if no token)
 - Profile info from \`getMyProfile()\`
 - Order history from \`getMyOrders()\`
 - Logout button (clear token)
 
-## 12. Header (component)
+## 14. Header (component)
 - Store logo/name
 - Navigation links
 - Cart icon with item count badge
