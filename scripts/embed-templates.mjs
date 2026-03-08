@@ -22,6 +22,7 @@ if (!existsSync(TEMPLATES_DIR)) {
 // All template files to embed (relative to TEMPLATES_DIR)
 const TEMPLATE_FILES = [
   'src/lib/brainerce.ts.ejs',
+  'src/lib/auth.ts',
   'src/lib/utils.ts',
   'src/providers/store-provider.tsx.ejs',
   'src/app/page.tsx',
@@ -36,6 +37,11 @@ const TEMPLATE_FILES = [
   'src/app/verify-email/page.tsx',
   'src/app/auth/callback/page.tsx',
   'src/app/account/page.tsx',
+  'src/app/api/store/[...path]/route.ts',
+  'src/app/api/auth/oauth-callback/route.ts',
+  'src/app/api/auth/me/route.ts',
+  'src/app/api/auth/logout/route.ts',
+  'src/middleware.ts',
   'src/components/products/product-card.tsx',
   'src/components/products/product-grid.tsx',
   'src/components/products/variant-selector.tsx',
