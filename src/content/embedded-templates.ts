@@ -114,18 +114,12 @@ async function handleResponse<T>(response: Response): Promise<T> {
 /**
  * Login via BFF proxy. The proxy sets the httpOnly cookie on success.
  */
-export async function proxyLogin(
-  email: string,
-  password: string,
-): Promise<LoginResult> {
-  const response = await fetch(
-    \`/api/store/api/vc/\${CONNECTION_ID}/customers/login\`,
-    {
-      method: 'POST',
-      headers: CSRF_HEADERS,
-      body: JSON.stringify({ email, password }),
-    },
-  );
+export async function proxyLogin(email: string, password: string): Promise<LoginResult> {
+  const response = await fetch(\`/api/store/api/vc/\${CONNECTION_ID}/customers/login\`, {
+    method: 'POST',
+    headers: CSRF_HEADERS,
+    body: JSON.stringify({ email, password }),
+  });
   return handleResponse<LoginResult>(response);
 }
 
@@ -138,14 +132,11 @@ export async function proxyRegister(data: {
   email: string;
   password: string;
 }): Promise<RegisterResult> {
-  const response = await fetch(
-    \`/api/store/api/vc/\${CONNECTION_ID}/customers/register\`,
-    {
-      method: 'POST',
-      headers: CSRF_HEADERS,
-      body: JSON.stringify(data),
-    },
-  );
+  const response = await fetch(\`/api/store/api/vc/\${CONNECTION_ID}/customers/register\`, {
+    method: 'POST',
+    headers: CSRF_HEADERS,
+    body: JSON.stringify(data),
+  });
   return handleResponse<RegisterResult>(response);
 }
 
@@ -172,14 +163,11 @@ export async function proxyLogout(): Promise<void> {
  * The proxy adds the Authorization header automatically.
  */
 export async function proxyVerifyEmail(code: string): Promise<VerifyEmailResult> {
-  const response = await fetch(
-    \`/api/store/api/vc/\${CONNECTION_ID}/customers/verify-email\`,
-    {
-      method: 'POST',
-      headers: CSRF_HEADERS,
-      body: JSON.stringify({ code }),
-    },
-  );
+  const response = await fetch(\`/api/store/api/vc/\${CONNECTION_ID}/customers/verify-email\`, {
+    method: 'POST',
+    headers: CSRF_HEADERS,
+    body: JSON.stringify({ code }),
+  });
   return handleResponse<VerifyEmailResult>(response);
 }
 
@@ -188,13 +176,10 @@ export async function proxyVerifyEmail(code: string): Promise<VerifyEmailResult>
  * Uses the auth token from the httpOnly cookie.
  */
 export async function proxyResendVerification(): Promise<{ message: string }> {
-  const response = await fetch(
-    \`/api/store/api/vc/\${CONNECTION_ID}/customers/resend-verification\`,
-    {
-      method: 'POST',
-      headers: CSRF_HEADERS,
-    },
-  );
+  const response = await fetch(\`/api/store/api/vc/\${CONNECTION_ID}/customers/resend-verification\`, {
+    method: 'POST',
+    headers: CSRF_HEADERS,
+  });
   return handleResponse<{ message: string }>(response);
 }
 
@@ -2805,9 +2790,10 @@ export default function AccountPage() {
   'src/app/api/store/[...path]/route.ts': `import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 
-const BACKEND_URL = (
-  process.env.BRAINERCE_API_URL || 'https://api.brainerce.com'
-).replace(/\\/$/, '');
+const BACKEND_URL = (process.env.BRAINERCE_API_URL || 'https://api.brainerce.com').replace(
+  /\\/$/,
+  ''
+);
 
 const TOKEN_COOKIE = 'brainerce_customer_token';
 const LOGGED_IN_COOKIE = 'brainerce_logged_in';
@@ -2817,11 +2803,7 @@ const CSRF_VALUE = 'brainerce';
 const COOKIE_MAX_AGE = 7 * 24 * 60 * 60; // 7 days
 
 /** Auth endpoints whose responses contain tokens to intercept */
-const AUTH_ENDPOINTS = [
-  'customers/login',
-  'customers/register',
-  'customers/verify-email',
-];
+const AUTH_ENDPOINTS = ['customers/login', 'customers/register', 'customers/verify-email'];
 
 function isAuthEndpoint(path: string): boolean {
   return AUTH_ENDPOINTS.some((ep) => path.endsWith(ep));
@@ -2831,10 +2813,7 @@ function isSecure(): boolean {
   return process.env.NODE_ENV === 'production';
 }
 
-function setAuthCookies(
-  response: NextResponse,
-  token: string,
-): void {
+function setAuthCookies(response: NextResponse, token: string): void {
   response.cookies.set(TOKEN_COOKIE, token, {
     httpOnly: true,
     secure: isSecure(),
@@ -2858,7 +2837,7 @@ function clearAuthCookies(response: NextResponse): void {
 
 async function proxyRequest(
   request: NextRequest,
-  params: { path: string[] },
+  params: { path: string[] }
 ): Promise<NextResponse> {
   const method = request.method;
 
@@ -2866,10 +2845,7 @@ async function proxyRequest(
   if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
     const csrfHeader = request.headers.get(CSRF_HEADER);
     if (csrfHeader !== CSRF_VALUE) {
-      return NextResponse.json(
-        { error: 'CSRF validation failed' },
-        { status: 403 },
-      );
+      return NextResponse.json({ error: 'CSRF validation failed' }, { status: 403 });
     }
   }
 
@@ -2919,21 +2895,14 @@ async function proxyRequest(
       body,
     });
   } catch (error) {
-    return NextResponse.json(
-      { error: 'Backend service unavailable' },
-      { status: 502 },
-    );
+    return NextResponse.json({ error: 'Backend service unavailable' }, { status: 502 });
   }
 
   // Read response body
   const responseText = await backendResponse.text();
 
   // For auth endpoints: intercept token, set cookie, strip token from response
-  if (
-    backendResponse.ok &&
-    method === 'POST' &&
-    isAuthEndpoint(pathSegments)
-  ) {
+  if (backendResponse.ok && method === 'POST' && isAuthEndpoint(pathSegments)) {
     try {
       const data = JSON.parse(responseText);
       if (data.token) {
@@ -2958,8 +2927,7 @@ async function proxyRequest(
     const response = new NextResponse(responseText, {
       status: backendResponse.status,
       headers: {
-        'Content-Type':
-          backendResponse.headers.get('Content-Type') || 'application/json',
+        'Content-Type': backendResponse.headers.get('Content-Type') || 'application/json',
       },
     });
     clearAuthCookies(response);
@@ -2970,43 +2938,42 @@ async function proxyRequest(
   return new NextResponse(responseText, {
     status: backendResponse.status,
     headers: {
-      'Content-Type':
-        backendResponse.headers.get('Content-Type') || 'application/json',
+      'Content-Type': backendResponse.headers.get('Content-Type') || 'application/json',
     },
   });
 }
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: Promise<{ path: string[] }> },
+  { params }: { params: Promise<{ path: string[] }> }
 ) {
   return proxyRequest(request, await params);
 }
 
 export async function POST(
   request: NextRequest,
-  { params }: { params: Promise<{ path: string[] }> },
+  { params }: { params: Promise<{ path: string[] }> }
 ) {
   return proxyRequest(request, await params);
 }
 
 export async function PUT(
   request: NextRequest,
-  { params }: { params: Promise<{ path: string[] }> },
+  { params }: { params: Promise<{ path: string[] }> }
 ) {
   return proxyRequest(request, await params);
 }
 
 export async function PATCH(
   request: NextRequest,
-  { params }: { params: Promise<{ path: string[] }> },
+  { params }: { params: Promise<{ path: string[] }> }
 ) {
   return proxyRequest(request, await params);
 }
 
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: Promise<{ path: string[] }> },
+  { params }: { params: Promise<{ path: string[] }> }
 ) {
   return proxyRequest(request, await params);
 }
@@ -3076,9 +3043,10 @@ export async function GET(request: NextRequest) {
   'src/app/api/auth/me/route.ts': `import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 
-const BACKEND_URL = (
-  process.env.BRAINERCE_API_URL || 'https://api.brainerce.com'
-).replace(/\\/$/, '');
+const BACKEND_URL = (process.env.BRAINERCE_API_URL || 'https://api.brainerce.com').replace(
+  /\\/$/,
+  ''
+);
 
 const CONNECTION_ID = process.env.NEXT_PUBLIC_BRAINERCE_CONNECTION_ID || '';
 
@@ -3099,15 +3067,12 @@ export async function GET() {
 
   try {
     // Validate token by calling backend profile endpoint
-    const response = await fetch(
-      \`\${BACKEND_URL}/api/vc/\${CONNECTION_ID}/customers/me\`,
-      {
-        headers: {
-          Authorization: \`Bearer \${tokenCookie.value}\`,
-          'Content-Type': 'application/json',
-        },
+    const response = await fetch(\`\${BACKEND_URL}/api/vc/\${CONNECTION_ID}/customers/me\`, {
+      headers: {
+        Authorization: \`Bearer \${tokenCookie.value}\`,
+        'Content-Type': 'application/json',
       },
-    );
+    });
 
     if (!response.ok) {
       // Token is invalid or expired — clear cookies
@@ -3121,10 +3086,7 @@ export async function GET() {
     return NextResponse.json({ isLoggedIn: true, customer });
   } catch {
     // Backend unreachable — don't clear cookies, might be temporary
-    return NextResponse.json(
-      { isLoggedIn: false, error: 'Service unavailable' },
-      { status: 503 },
-    );
+    return NextResponse.json({ isLoggedIn: false, error: 'Service unavailable' }, { status: 503 });
   }
 }
 `,
