@@ -87,4 +87,37 @@ my-store/
 | \`app/auth/callback/page.tsx\` | Extracts OAuth token from URL params, stores in localStorage |
 | \`app/account/page.tsx\` | Protected page: getMyProfile() + getMyOrders() |
 | \`components/Header.tsx\` | Site header with nav, cart count badge, search autocomplete |
+
+## Content Security Policy (CSP)
+
+Payment SDKs load iframes and scripts from external domains. Add these CSP headers in \`next.config.js\`:
+
+\`\`\`js
+// next.config.js
+module.exports = {
+  async headers() {
+    return [{
+      source: '/(.*)',
+      headers: [{
+        key: 'Content-Security-Policy',
+        value: [
+          "default-src 'self'",
+          "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.meshulam.co.il https://meshulam.co.il https://*.meshulam.co.il https://grow.link https://*.grow.link https://*.grow.security https://js.stripe.com https://pay.google.com",
+          "style-src 'self' 'unsafe-inline'",
+          "img-src 'self' data: blob: https:",
+          "font-src 'self' data:",
+          "frame-src 'self' https://*.meshulam.co.il https://grow.link https://*.grow.link https://*.grow.security https://*.creditguard.co.il https://js.stripe.com https://hooks.stripe.com https://pay.google.com",
+          "connect-src 'self' https://*.meshulam.co.il https://grow.link https://*.grow.link https://*.grow.security https://google.com https://pay.google.com https://*.stripe.com https://*.creditguard.co.il",
+          "worker-src 'self' blob:",
+        ].join('; '),
+      }],
+    }];
+  },
+};
+\`\`\`
+
+**Required domains by provider:**
+- **Grow**: \`*.meshulam.co.il\`, \`grow.link\`, \`*.grow.link\`, \`*.grow.security\`, \`*.creditguard.co.il\`
+- **Stripe**: \`js.stripe.com\`, \`hooks.stripe.com\`, \`*.stripe.com\`
+- **Google Pay**: \`pay.google.com\`, \`google.com\`
 `;
