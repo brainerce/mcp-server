@@ -583,6 +583,25 @@ const material = getProductMetafieldValue(product, 'material');
 
 **Metafield fields:** \`definitionName\` (display label), \`definitionKey\` (lookup key), \`value\`, \`type\` (IMAGE, GALLERY, URL, COLOR, BOOLEAN, DATE, DATETIME, TEXT, TEXTAREA, NUMBER, DIMENSION, WEIGHT, JSON)
 
+### Downloadable / Digital Products
+
+Products with \`isDownloadable: true\` are digital products. Show a digital badge instead of stock badge, list included files, and note that download links appear after purchase.
+
+\`\`\`typescript
+import type { DownloadFile } from 'brainerce';
+
+// Check if product is digital
+if (product.isDownloadable) {
+  // Show "Instant Download" badge instead of StockBadge
+  // List files: product.downloads?.map((file: DownloadFile) => file.name)
+  // Show "Download available after purchase" note
+}
+
+// After purchase — get download links from order
+const downloads = await client.getOrderDownloads(orderId);
+// downloads[]: { fileName, downloadUrl, downloadsUsed, downloadLimit, expiresAt }
+\`\`\`
+
 ### Categories
 
 \`\`\`typescript
@@ -719,20 +738,25 @@ Display: banners in header, badges on product cards (strikethrough + discounted 
 export function getRecommendationsSection(): string {
   return `## Product Recommendations (Cross-Sells & Upsells)
 
+Recommendations come **embedded in the product response** — no extra API call needed for product pages.
+
 \`\`\`typescript
 import type { ProductRecommendation, ProductRecommendationsResponse, CartRecommendationsResponse } from 'brainerce';
 
-// Product page — cross-sells, upsells, related
-const recs: ProductRecommendationsResponse = await client.getProductRecommendations(productId);
-// recs.crossSells, recs.upsells, recs.related
+// Product page — recommendations are embedded in the product response
+const product = await client.getProductBySlug('some-slug');
+const recs = (product as any).recommendations as ProductRecommendationsResponse | undefined;
+// recs?.upsells — premium alternatives (show on product page)
+// recs?.related — similar products (show at bottom of product page)
+// recs?.crossSells — complementary products (typically used on cart page)
 
-// Cart page — cross-sell suggestions for cart items
+// Cart page — cross-sell suggestions for cart items (separate call)
 const cartRecs: CartRecommendationsResponse = await client.getCartRecommendations(cartId, 4);
-// cartRecs.recommendations — deduplicated cross-sells
+// cartRecs.recommendations — deduplicated cross-sells (excludes items already in cart)
 \`\`\`
 
 ProductRecommendation: \`id\`, \`name\`, \`slug\`, \`basePrice\`, \`salePrice\`, \`images\`, \`type\`, \`inventory\`, \`relationType\`.
-Display "You might also like" on product pages, "Recommended for you" in cart.`;
+Display upsells + related on product pages, cross-sells on cart page.`;
 }
 
 // ---------------------------------------------------------------------------

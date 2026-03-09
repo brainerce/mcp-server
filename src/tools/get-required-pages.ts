@@ -56,7 +56,7 @@ const DETAILED = `# Required Pages — Detailed Guide
 - Stock badge
 - Discount badge (\`getProductDiscountBadge()\`)
 - Add to cart button (disabled when \`!canPurchase\`)
-- Product recommendations (\`getProductRecommendations()\`)
+- Product recommendations (from \`product.recommendations\` — embedded in product response)
 - Use \`client.getProductBySlug(slug)\`
 
 ## 4. Cart (\`/cart\`)
