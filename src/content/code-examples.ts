@@ -83,6 +83,12 @@ export const USE_CASE_FILES: Record<string, Array<{ path: string; label?: string
     { path: 'src/components/auth/oauth-buttons.tsx', label: 'OAuth Buttons Component' },
   ],
   'verify-email': [{ path: 'src/app/verify-email/page.tsx', label: 'Verify Email Page' }],
+  'forgot-password': [{ path: 'src/app/forgot-password/page.tsx', label: 'Forgot Password Page' }],
+  'reset-password': [
+    { path: 'src/app/reset-password/page.tsx', label: 'Reset Password Page' },
+    { path: 'src/app/api/auth/reset-callback/route.ts', label: 'Reset Callback API Route' },
+    { path: 'src/app/api/auth/reset-password/route.ts', label: 'Reset Password API Route' },
+  ],
   'oauth-callback': [{ path: 'src/app/auth/callback/page.tsx', label: 'OAuth Callback Page' }],
   'account-page': [
     { path: 'src/app/account/page.tsx', label: 'Account Page' },
