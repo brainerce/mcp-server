@@ -1254,22 +1254,27 @@ ${getCriticalRulesSection()}
 
 ${getTypeQuickReference()}
 
-## Required Pages
-- \`/\` — Home (hero, featured products, categories)
-- \`/products\` — Product list with infinite scroll
-- \`/products/[slug]\` — Product detail (images, variants, add to cart)
-- \`/cart\` — Cart with checkboxes, quantities, coupon input
-- \`/checkout\` — Customer info → Shipping → Payment
-- \`/order-confirmation\` — MUST call \`waitForOrder()\` + \`handlePaymentSuccess()\`
-- \`/login\` — Email/password + social login
-- \`/register\` — Registration + social signup
-- \`/verify-email\` — 6-digit code verification (always build, even if disabled)
-- \`/auth/callback\` — OAuth redirect handler
-- \`/account\` — Profile + order history (protected)
-- Header — Logo, nav, cart count, search bar with autocomplete
+## Required Pages (ALL 13 — You MUST build every single one!)
+1. \`/\` — Home (hero, featured products, categories)
+2. \`/products\` — Product list with infinite scroll
+3. \`/products/[slug]\` — Product detail (images, variants, add to cart, recommendations)
+4. \`/cart\` — Cart with checkboxes, quantities, coupon input
+5. \`/checkout\` — Customer info → Shipping → Payment
+6. \`/order-confirmation\` — MUST call \`waitForOrder()\` + \`handlePaymentSuccess()\`
+7. \`/login\` — Email/password + social login
+8. \`/register\` — Registration + social signup
+9. \`/verify-email\` — 6-digit code verification (always build, even if disabled)
+10. \`/forgot-password\` — Email input → calls \`requestPasswordReset()\` (always build)
+11. \`/reset-password\` — New password form with token from URL (always build)
+12. \`/auth/callback\` — OAuth redirect handler
+13. \`/account\` — Profile + order history (protected)
+14. Header — Logo, nav, cart count, search bar with autocomplete
+
+⚠️ **DO NOT STOP until ALL 13 pages + header are implemented. A store with missing pages is broken.**
 
 ## How to Build (Use MCP Tools!)
-Build pages in this order. For each page, call the MCP tools to get the code and docs you need:
+Build ALL pages in this order. **Do NOT stop or pause between steps — build them all in one session.**
+For each page, call the MCP tools to get the code and docs you need:
 
 1. **SDK Setup** — \`get-code-example\` → \`sdk-setup\`, then \`store-provider\`
 2. **Layout** — \`get-code-example\` → \`layout\`
@@ -1280,7 +1285,7 @@ Build pages in this order. For each page, call the MCP tools to get the code and
 7. **Checkout** — \`get-code-example\` → \`checkout-page\` | \`get-sdk-docs\` → topic: \`checkout\`
 8. **Payment** — \`get-code-example\` → \`stripe-payment\` / \`grow-payment\` / \`paypal-payment\`
 9. **Order Confirmation** — \`get-code-example\` → \`order-confirmation\`
-10. **Auth** — \`get-code-example\` → \`login-page\`, \`register-page\`, \`verify-email\`, \`oauth-callback\`
+10. **Auth** — \`get-code-example\` → \`login-page\`, \`register-page\`, \`verify-email\`, \`oauth-callback\`, \`forgot-password\`, \`reset-password\`
 11. **Account** — \`get-code-example\` → \`account-page\`
 
 **Additional tools:**
@@ -1289,7 +1294,7 @@ Build pages in this order. For each page, call the MCP tools to get the code and
 - \`get-required-pages\` — Complete pages checklist with design guidelines
 - \`get-store-info\` — Fetch live store data (name, currency, product count)
 
-Start with step 1 — call \`get-code-example\` with useCase \`sdk-setup\` now!`;
+**⚠️ IMPORTANT: Build ALL 11 steps without stopping. Start with step 1 now — call \`get-code-example\` with useCase \`sdk-setup\`, then continue to step 2, 3, 4… until ALL pages are done.**`;
 }
 
 /**
