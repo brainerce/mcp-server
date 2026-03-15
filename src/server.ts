@@ -31,6 +31,12 @@ import {
   GET_STORE_INFO_SCHEMA,
   handleGetStoreInfo,
 } from './tools/get-store-info.js';
+import {
+  GET_STORE_CAPABILITIES_NAME,
+  GET_STORE_CAPABILITIES_DESCRIPTION,
+  GET_STORE_CAPABILITIES_SCHEMA,
+  handleGetStoreCapabilities,
+} from './tools/get-store-capabilities.js';
 
 // Resources
 import {
@@ -65,7 +71,7 @@ import {
 export function createServer(): McpServer {
   const server = new McpServer({
     name: 'brainerce',
-    version: '1.0.0',
+    version: '1.5.0',
   });
 
   // ── Tools ─────────────────────────────────────────────────────────────
@@ -98,6 +104,13 @@ export function createServer(): McpServer {
     GET_STORE_INFO_DESCRIPTION,
     GET_STORE_INFO_SCHEMA,
     handleGetStoreInfo
+  );
+
+  server.tool(
+    GET_STORE_CAPABILITIES_NAME,
+    GET_STORE_CAPABILITIES_DESCRIPTION,
+    GET_STORE_CAPABILITIES_SCHEMA,
+    handleGetStoreCapabilities
   );
 
   // ── Resources ─────────────────────────────────────────────────────────
