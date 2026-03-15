@@ -1,0 +1,145 @@
+import { z } from 'zod';
+import { fetchStoreCapabilities, StoreCapabilities } from '../utils/fetch-store-capabilities.js';
+
+export const GET_STORE_CAPABILITIES_NAME = 'get-store-capabilities';
+
+export const GET_STORE_CAPABILITIES_DESCRIPTION =
+  'Get live store capabilities and configured features for a vibe-coded connection. Returns what payment providers, OAuth, shipping, discounts, and other features are set up. Use this to discover what your store supports and what pages/components to build.';
+
+export const GET_STORE_CAPABILITIES_SCHEMA = {
+  connectionId: z.string().describe('Vibe-coded connection ID (starts with vc_)'),
+};
+
+function formatCapabilities(caps: StoreCapabilities): string {
+  const lines: string[] = [];
+
+  // Store info
+  lines.push(`## Store: ${caps.store.name} (${caps.store.currency})`);
+  lines.push(`Language: ${caps.store.language}`);
+  lines.push('');
+
+  // Features
+  lines.push('## Configured Features');
+
+  if (caps.features.paymentProviders.length > 0) {
+    const providers = caps.features.paymentProviders.map((p) => p.name).join(', ');
+    lines.push(`✅ Payment: ${providers}`);
+  } else {
+    lines.push('❌ No payment providers configured — customers cannot pay!');
+  }
+
+  if (caps.features.oauthProviders.length > 0) {
+    const enabled = caps.features.oauthProviders
+      .filter((o) => o.isEnabled)
+      .map((o) => o.provider)
+      .join(', ');
+    if (enabled) {
+      lines.push(`✅ OAuth: ${enabled}`);
+    } else {
+      lines.push('⚠️ OAuth providers configured but disabled');
+    }
+  } else {
+    lines.push('❌ No OAuth providers — email/password login only');
+  }
+
+  lines.push(
+    caps.features.hasShippingZones ? '✅ Shipping zones configured' : '❌ No shipping zones'
+  );
+  lines.push(caps.features.hasDiscountRules ? '✅ Discount rules active' : '❌ No discount rules');
+  lines.push(
+    caps.features.hasDownloadableProducts
+      ? '✅ Downloadable products available'
+      : '❌ No downloadable products'
+  );
+  lines.push(caps.features.hasCoupons ? '✅ Coupons available' : '❌ No coupons');
+
+  lines.push('');
+
+  // Connection settings
+  lines.push('## Connection Settings');
+  lines.push(
+    `- Guest checkout tracking: ${caps.connection.guestCheckoutTracking ? 'enabled' : 'disabled'}`
+  );
+  lines.push(
+    `- Email verification: ${caps.connection.requireEmailVerification ? 'required' : 'not required'}`
+  );
+  lines.push(
+    `- Inventory reservation: ${caps.connection.reservationStrategy} (${caps.connection.reservationTimeout} min timeout)`
+  );
+  if (caps.connection.lowStockWarning) {
+    lines.push(`- Low stock warning: enabled (threshold: ${caps.connection.lowStockThreshold})`);
+  }
+  lines.push(`- Orders write: ${caps.connection.ordersWriteEnabled ? 'enabled' : 'disabled'}`);
+  lines.push(`- Scopes: ${caps.connection.allowedScopes.join(', ')}`);
+
+  lines.push('');
+
+  // Suggestions
+  lines.push('## Build Suggestions');
+  const suggestions: string[] = [];
+
+  if (caps.features.paymentProviders.length > 0) {
+    suggestions.push(
+      'Build a checkout page with payment. Use get-code-example("checkout-page") and get-code-example("stripe-payment").'
+    );
+  }
+
+  if (caps.features.oauthProviders.some((o) => o.isEnabled)) {
+    suggestions.push(
+      'Add OAuth login buttons. Use get-code-example("login-page") — it includes OAuth support.'
+    );
+  }
+
+  if (caps.features.hasDownloadableProducts) {
+    suggestions.push(
+      'Build a downloads page for digital products. Customers need to access their purchased files.'
+    );
+  }
+
+  if (caps.features.hasDiscountRules) {
+    suggestions.push(
+      'Show discount badges and banners. Use get-code-example("discount-badge") and get-sdk-docs("discounts").'
+    );
+  }
+
+  if (caps.features.hasCoupons) {
+    suggestions.push('Add a coupon input to the cart. Use get-code-example("coupon-input").');
+  }
+
+  if (caps.connection.requireEmailVerification) {
+    suggestions.push(
+      'Email verification is required — ALWAYS build the verify-email page. Use get-code-example("verify-email").'
+    );
+  }
+
+  if (caps.connection.reservationStrategy !== 'ON_PAYMENT') {
+    suggestions.push(
+      'Inventory reservation is active — show a countdown timer. Use get-code-example("reservation-countdown").'
+    );
+  }
+
+  if (suggestions.length === 0) {
+    suggestions.push(
+      'Start by building the required pages. Use get-required-pages() for the checklist.'
+    );
+  }
+
+  suggestions.forEach((s) => lines.push(`- ${s}`));
+
+  return lines.join('\n');
+}
+
+export async function handleGetStoreCapabilities(args: { connectionId: string }) {
+  try {
+    const caps = await fetchStoreCapabilities(args.connectionId);
+    return {
+      content: [{ type: 'text' as const, text: formatCapabilities(caps) }],
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to fetch store capabilities';
+    return {
+      content: [{ type: 'text' as const, text: `Error: ${message}` }],
+      isError: true,
+    };
+  }
+}
