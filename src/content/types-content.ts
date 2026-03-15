@@ -77,7 +77,7 @@ interface ProductQueryParams {
   page?: number;
   limit?: number;
   search?: string;
-  status?: 'active' | 'draft' | 'archived';
+  status?: 'active' | 'draft';
   categories?: string | string[];
   brands?: string | string[];
   tags?: string | string[];
