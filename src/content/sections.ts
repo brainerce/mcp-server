@@ -79,7 +79,7 @@ export function getTypeQuickReference(): string {
 - \`SetShippingAddressDto.email\` is **required** — always include email
 
 **Mandatory helpers (import from \`'brainerce'\`):**
-\`getCartTotals\`, \`getCartItemName\`, \`getCartItemImage\`, \`formatPrice\`, \`getProductPriceInfo\`, \`getVariantPrice\`, \`getStockStatus\`, \`getVariantOptions\`, \`getDescriptionContent\`, \`getProductMetafieldValue\``;
+\`getCartTotals\`, \`getCartItemName\`, \`getCartItemImage\`, \`formatPrice\`, \`getProductPriceInfo\`, \`getVariantPrice\`, \`getStockStatus\`, \`getVariantOptions\`, \`getProductSwatches\`, \`getDescriptionContent\`, \`getProductMetafieldValue\``;
 }
 
 // ---------------------------------------------------------------------------

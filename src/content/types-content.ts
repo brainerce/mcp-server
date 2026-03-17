@@ -26,9 +26,20 @@ interface Product {
   brands?: Array<{ id: string; name: string }>;
   tags?: string[];
   metafields?: ProductMetafield[];
+  productAttributeOptions?: Array<{
+    id: string;
+    attributeId: string;
+    attributeOptionId: string;
+    platform: string;
+    attribute: { id: string; name: string; displayType?: 'DEFAULT' | 'COLOR_SWATCH' | 'IMAGE_SWATCH' } | null;
+    attributeOption: { id: string; name: string; value?: string | null; swatchColor?: string | null; swatchColor2?: string | null; swatchImageUrl?: string | null } | null;
+  }>;
   createdAt: string;
   updatedAt: string;
 }
+
+// Use getProductSwatches(product) to get grouped swatch data for storefront rendering.
+// Returns Array<{ attributeName, displayType, options: Array<{ name, swatchColor?, swatchColor2?, swatchImageUrl? }> }>
 
 interface ProductImage {
   url: string;
