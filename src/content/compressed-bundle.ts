@@ -130,7 +130,9 @@ function formatCapabilitiesSummary(caps: StoreCapabilities): string {
   if (enabledOAuth.length > 0) {
     lines.push(`- OAuth: ${enabledOAuth.join(', ')} — show OAuth buttons on login/register`);
   } else {
-    lines.push('- OAuth: None — email/password login only (OAuth buttons will auto-hide)');
+    lines.push(
+      '- OAuth: None currently configured — STILL include the OAuthButtons component on login/register pages (it auto-hides when empty, but store owner may enable providers later)'
+    );
   }
 
   // Other features
@@ -196,7 +198,16 @@ export function buildStoreBundle(options: BuildBundleOptions): string {
   sections.push(`# Build: ${storeName} — ${storeType}${styleDesc}
 Connection ID: \`${connectionId}\` | Currency: ${currency}
 
-Install the SDK first: \`npm install brainerce @stripe/stripe-js @stripe/react-stripe-js\``);
+Install the SDK first: \`npm install brainerce @stripe/stripe-js @stripe/react-stripe-js\`
+
+## MANDATORY: Every page and component below MUST be built
+
+**Do NOT skip any page or component.** Even features that appear unused (OAuth buttons, coupon input, discount badges, verify-email) MUST be included because:
+- They auto-hide when not configured — zero visual impact
+- Store owners can enable them at any time from the dashboard
+- A store without these is incomplete and will break when features are enabled
+
+**Every file in this bundle is required. Build them ALL.**`);
 
   // ── Capabilities (if available) ─────────────────────────────────────────
   if (capabilities) {
