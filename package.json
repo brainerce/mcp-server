@@ -1,6 +1,6 @@
 {
   "name": "@brainerce/mcp-server",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "description": "MCP server for AI-powered Brainerce store building. Provides SDK docs, types, and code examples to AI tools like Lovable, Cursor, and Claude Code.",
   "bin": {
     "brainerce-mcp": "dist/bin/stdio.js"
