@@ -11,3 +11,4 @@ export { getTypesByDomain, getAllTypes, AVAILABLE_DOMAINS } from './content/type
 export { PROJECT_TEMPLATE } from './content/template-content.js';
 export { fetchStoreInfo } from './utils/fetch-store-info.js';
 export { fetchStoreCapabilities } from './utils/fetch-store-capabilities.js';
+export { buildStoreBundle, type BuildBundleOptions } from './content/compressed-bundle.js';

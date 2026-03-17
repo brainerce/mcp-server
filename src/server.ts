@@ -37,6 +37,24 @@ import {
   GET_STORE_CAPABILITIES_SCHEMA,
   handleGetStoreCapabilities,
 } from './tools/get-store-capabilities.js';
+import {
+  BUILD_STORE_NAME,
+  BUILD_STORE_DESCRIPTION,
+  BUILD_STORE_SCHEMA,
+  handleBuildStore,
+} from './tools/build-store.js';
+import {
+  VALIDATE_STORE_NAME,
+  VALIDATE_STORE_DESCRIPTION,
+  VALIDATE_STORE_SCHEMA,
+  handleValidateStore,
+} from './tools/validate-store.js';
+import {
+  GET_PAGE_CODE_NAME,
+  GET_PAGE_CODE_DESCRIPTION,
+  GET_PAGE_CODE_SCHEMA,
+  handleGetPageCode,
+} from './tools/get-page-code.js';
 
 // Resources
 import {
@@ -71,7 +89,7 @@ import {
 export function createServer(): McpServer {
   const server = new McpServer({
     name: 'brainerce',
-    version: '1.5.0',
+    version: '2.0.0',
   });
 
   // ── Tools ─────────────────────────────────────────────────────────────
@@ -111,6 +129,22 @@ export function createServer(): McpServer {
     GET_STORE_CAPABILITIES_DESCRIPTION,
     GET_STORE_CAPABILITIES_SCHEMA,
     handleGetStoreCapabilities
+  );
+
+  server.tool(BUILD_STORE_NAME, BUILD_STORE_DESCRIPTION, BUILD_STORE_SCHEMA, handleBuildStore);
+
+  server.tool(
+    VALIDATE_STORE_NAME,
+    VALIDATE_STORE_DESCRIPTION,
+    VALIDATE_STORE_SCHEMA,
+    handleValidateStore
+  );
+
+  server.tool(
+    GET_PAGE_CODE_NAME,
+    GET_PAGE_CODE_DESCRIPTION,
+    GET_PAGE_CODE_SCHEMA,
+    handleGetPageCode
   );
 
   // ── Resources ─────────────────────────────────────────────────────────
