@@ -3877,11 +3877,35 @@ export function VariantSelector({
   // Get swatch metadata from product attribute options
   const swatchData = useMemo(() => getProductSwatches(product), [product]);
   const swatchMap = useMemo(() => {
-    const map = new Map<string, { displayType: string; options: Map<string, { swatchColor?: string | null; swatchColor2?: string | null; swatchImageUrl?: string | null }> }>();
+    const map = new Map<
+      string,
+      {
+        displayType: string;
+        options: Map<
+          string,
+          {
+            swatchColor?: string | null;
+            swatchColor2?: string | null;
+            swatchImageUrl?: string | null;
+          }
+        >;
+      }
+    >();
     for (const attr of swatchData) {
-      const optMap = new Map<string, { swatchColor?: string | null; swatchColor2?: string | null; swatchImageUrl?: string | null }>();
+      const optMap = new Map<
+        string,
+        {
+          swatchColor?: string | null;
+          swatchColor2?: string | null;
+          swatchImageUrl?: string | null;
+        }
+      >();
       for (const opt of attr.options) {
-        optMap.set(opt.name, { swatchColor: opt.swatchColor, swatchColor2: opt.swatchColor2, swatchImageUrl: opt.swatchImageUrl });
+        optMap.set(opt.name, {
+          swatchColor: opt.swatchColor,
+          swatchColor2: opt.swatchColor2,
+          swatchImageUrl: opt.swatchImageUrl,
+        });
       }
       map.set(attr.attributeName, { displayType: attr.displayType, options: optMap });
     }
@@ -3963,93 +3987,111 @@ export function VariantSelector({
             )}
           </label>
           <div className="flex flex-wrap gap-2">
-            {group.values.map(({ value, swatchColor, swatchColor2, swatchImageUrl, variants: matchingVariants }) => {
-              const isSelected = selectedOptions.get(group.name) === value;
-              const matchedVariant = findMatchingVariant(group.name, value);
-              const isAvailable = matchedVariant?.inventory?.canPurchase !== false;
+            {group.values.map(
+              ({
+                value,
+                swatchColor,
+                swatchColor2,
+                swatchImageUrl,
+                variants: matchingVariants,
+              }) => {
+                const isSelected = selectedOptions.get(group.name) === value;
+                const matchedVariant = findMatchingVariant(group.name, value);
+                const isAvailable = matchedVariant?.inventory?.canPurchase !== false;
 
-              // Color swatch rendering
-              if (group.displayType === 'COLOR_SWATCH' && swatchColor) {
+                // Color swatch rendering
+                if (group.displayType === 'COLOR_SWATCH' && swatchColor) {
+                  return (
+                    <button
+                      key={value}
+                      type="button"
+                      disabled={!isAvailable}
+                      title={value}
+                      onClick={() => {
+                        const variant = matchedVariant || matchingVariants[0];
+                        if (variant) onVariantChange(variant);
+                      }}
+                      className={cn(
+                        'h-9 w-9 rounded-full border-2 transition-all',
+                        isSelected
+                          ? 'border-primary ring-primary/30 ring-2'
+                          : isAvailable
+                            ? 'border-border hover:border-primary'
+                            : 'cursor-not-allowed opacity-40'
+                      )}
+                      style={{
+                        background: swatchColor2
+                          ? \`linear-gradient(135deg, \${swatchColor} 50%, \${swatchColor2} 50%)\`
+                          : swatchColor,
+                      }}
+                    >
+                      {!isAvailable && (
+                        <span
+                          className="bg-muted-foreground block h-full w-full rounded-full opacity-50"
+                          style={{
+                            backgroundImage:
+                              'linear-gradient(135deg, transparent 45%, currentColor 45%, currentColor 55%, transparent 55%)',
+                          }}
+                        />
+                      )}
+                    </button>
+                  );
+                }
+
+                // Image swatch rendering
+                if (group.displayType === 'IMAGE_SWATCH' && swatchImageUrl) {
+                  return (
+                    <button
+                      key={value}
+                      type="button"
+                      disabled={!isAvailable}
+                      title={value}
+                      onClick={() => {
+                        const variant = matchedVariant || matchingVariants[0];
+                        if (variant) onVariantChange(variant);
+                      }}
+                      className={cn(
+                        'h-10 w-10 overflow-hidden rounded-lg border-2 transition-all',
+                        isSelected
+                          ? 'border-primary ring-primary/30 ring-2'
+                          : isAvailable
+                            ? 'border-border hover:border-primary'
+                            : 'cursor-not-allowed opacity-40'
+                      )}
+                    >
+                      <img
+                        src={swatchImageUrl}
+                        alt={value}
+                        className="h-full w-full object-cover"
+                      />
+                    </button>
+                  );
+                }
+
+                // Default button rendering (BUTTON, DROPDOWN, or fallback)
                 return (
                   <button
                     key={value}
                     type="button"
                     disabled={!isAvailable}
-                    title={value}
                     onClick={() => {
                       const variant = matchedVariant || matchingVariants[0];
                       if (variant) onVariantChange(variant);
                     }}
                     className={cn(
-                      'h-9 w-9 rounded-full border-2 transition-all',
+                      'rounded border px-4 py-2 text-sm transition-colors',
                       isSelected
-                        ? 'border-primary ring-primary/30 ring-2'
+                        ? 'border-primary bg-primary text-primary-foreground'
                         : isAvailable
-                          ? 'border-border hover:border-primary'
-                          : 'cursor-not-allowed opacity-40'
+                          ? 'border-border bg-background text-foreground hover:border-primary'
+                          : 'border-border bg-muted text-muted-foreground cursor-not-allowed line-through opacity-50'
                     )}
-                    style={{
-                      background: swatchColor2
-                        ? \`linear-gradient(135deg, \${swatchColor} 50%, \${swatchColor2} 50%)\`
-                        : swatchColor,
-                    }}
                   >
-                    {!isAvailable && (
-                      <span className="bg-muted-foreground block h-full w-full rounded-full opacity-50" style={{ backgroundImage: 'linear-gradient(135deg, transparent 45%, currentColor 45%, currentColor 55%, transparent 55%)' }} />
-                    )}
+                    {value}
                   </button>
                 );
               }
-
-              // Image swatch rendering
-              if (group.displayType === 'IMAGE_SWATCH' && swatchImageUrl) {
-                return (
-                  <button
-                    key={value}
-                    type="button"
-                    disabled={!isAvailable}
-                    title={value}
-                    onClick={() => {
-                      const variant = matchedVariant || matchingVariants[0];
-                      if (variant) onVariantChange(variant);
-                    }}
-                    className={cn(
-                      'h-10 w-10 overflow-hidden rounded-lg border-2 transition-all',
-                      isSelected
-                        ? 'border-primary ring-primary/30 ring-2'
-                        : isAvailable
-                          ? 'border-border hover:border-primary'
-                          : 'cursor-not-allowed opacity-40'
-                    )}
-                  >
-                    <img src={swatchImageUrl} alt={value} className="h-full w-full object-cover" />
-                  </button>
-                );
-              }
-
-              // Default button rendering (BUTTON, DROPDOWN, or fallback)
-              return (
-                <button
-                  key={value}
-                  type="button"
-                  disabled={!isAvailable}
-                  onClick={() => {
-                    const variant = matchedVariant || matchingVariants[0];
-                    if (variant) onVariantChange(variant);
-                  }}
-                  className={cn(
-                    'rounded border px-4 py-2 text-sm transition-colors',
-                    isSelected
-                      ? 'border-primary bg-primary text-primary-foreground'
-                      : isAvailable
-                        ? 'border-border bg-background text-foreground hover:border-primary'
-                        : 'border-border bg-muted text-muted-foreground cursor-not-allowed line-through opacity-50'
-                  )}
-                >
-                  {value}
-                </button>
-              );
-            })}
+            )}
           </div>
         </div>
       ))}
