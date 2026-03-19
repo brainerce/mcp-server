@@ -781,6 +781,12 @@ const { bundles } = await client.getCartBundles(cartId);
 // bundles[].bundleProduct — the product to offer
 // bundles[].originalPrice / bundles[].discountedPrice — prices
 // bundles[].discountType ('PERCENTAGE' | 'FIXED_AMOUNT') + discountValue
+
+// Add a bundle to cart (applies the discount automatically):
+await client.addBundleToCart(cartId, bundleOfferId);
+// Remove a bundle from cart:
+await client.removeBundleFromCart(cartId, bundleOfferId);
+// Detect already-added bundles: check cart.items for metadata?.isBundleItem === true
 \`\`\`
 
 **Free shipping progress bar** (configured threshold in channel settings):
