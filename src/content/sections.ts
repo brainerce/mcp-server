@@ -736,27 +736,103 @@ Display: banners in header, badges on product cards (strikethrough + discounted 
 // 9. Recommendations
 // ---------------------------------------------------------------------------
 export function getRecommendationsSection(): string {
-  return `## Product Recommendations (Cross-Sells & Upsells)
+  return `## Product Recommendations & Upsell Features
 
-Recommendations come **embedded in the product response** — no extra API call needed for product pages.
+### Relation Types
+- **Cross-sell**: Complementary products ("Bought a phone? Add a case") — shown on product page + cart
+- **Upsell**: Premium alternatives ("Upgrade to Pro for $20 more") — shown on product page + cart upgrade banner
+- **Related**: Similar products ("Other shirts in this collection") — shown on product page
+
+### Product Page Recommendations
+Recommendations come **embedded in the product response** — no extra API call needed.
 
 \`\`\`typescript
-import type { ProductRecommendation, ProductRecommendationsResponse, CartRecommendationsResponse } from 'brainerce';
+import type { ProductRecommendation, ProductRecommendationsResponse } from 'brainerce';
 
-// Product page — recommendations are embedded in the product response
 const product = await client.getProductBySlug('some-slug');
 const recs = (product as any).recommendations as ProductRecommendationsResponse | undefined;
-// recs?.upsells — premium alternatives (show on product page)
-// recs?.related — similar products (show at bottom of product page)
-// recs?.crossSells — complementary products (typically used on cart page)
 
-// Cart page — cross-sell suggestions for cart items (separate call)
-const cartRecs: CartRecommendationsResponse = await client.getCartRecommendations(cartId, 4);
+// recs?.crossSells — complementary products → "Frequently Bought Together" section
+// recs?.upsells — premium alternatives → "Upgrade Your Choice" section
+// recs?.related — similar products → "Similar Products" section
+\`\`\`
+
+### Cart Page Features
+
+**Cross-sell recommendations** (existing products the customer might also want):
+\`\`\`typescript
+import type { CartRecommendationsResponse } from 'brainerce';
+const cartRecs = await client.getCartRecommendations(cartId, 4);
 // cartRecs.recommendations — deduplicated cross-sells (excludes items already in cart)
 \`\`\`
 
-ProductRecommendation: \`id\`, \`name\`, \`slug\`, \`basePrice\`, \`salePrice\`, \`images\`, \`type\`, \`inventory\`, \`relationType\`.
-Display upsells + related on product pages, cross-sells on cart page.`;
+**Cart upgrade banner** (upsell relations with small price delta — "Upgrade to X for +$Y"):
+\`\`\`typescript
+import type { CartUpgradesResponse } from 'brainerce';
+const { upgrades } = await client.getCartUpgrades(cartId);
+// upgrades is a Record<sourceProductId, { targetProduct, priceDelta, deltaPercent }>
+// Show inline banner per cart item if upgrade exists
+\`\`\`
+
+**Bundle offers** (discounted complementary products configured by the store owner):
+\`\`\`typescript
+import type { CartBundlesResponse } from 'brainerce';
+const { bundles } = await client.getCartBundles(cartId);
+// bundles[].bundleProduct — the product to offer
+// bundles[].originalPrice / bundles[].discountedPrice — prices
+// bundles[].discountType ('PERCENTAGE' | 'FIXED_AMOUNT') + discountValue
+\`\`\`
+
+**Free shipping progress bar** (configured threshold in channel settings):
+\`\`\`typescript
+const { storeInfo } = useStoreInfo(); // from store provider
+const threshold = storeInfo?.upsell?.freeShippingThreshold;
+const subtotal = parseFloat(cart.subtotal);
+const remaining = threshold ? threshold - subtotal : 0;
+const qualified = threshold ? subtotal >= threshold : false;
+// Show progress bar: remaining > 0 ? "You're $X away from free shipping!" : "You've got free shipping!"
+\`\`\`
+
+### Checkout Features
+
+**Order bumps** (one-click add-ons at checkout):
+\`\`\`typescript
+import type { CheckoutBumpsResponse } from 'brainerce';
+const { bumps } = await client.getCheckoutBumps(checkoutId);
+// bumps[].bumpProduct — product to offer
+// bumps[].originalPrice / discountedPrice — with optional discount
+// bumps[].title / description — display text
+
+// Add a bump to cart:
+await client.addOrderBump(cartId, bumpId);
+// Remove a bump:
+await client.removeOrderBump(cartId, bumpId);
+// Detect already-added bumps: check cart.items for metadata?.isOrderBump === true
+\`\`\`
+
+### Feature Flags (per-channel)
+All upsell features are controlled by \`storeInfo.upsell.*\`:
+- \`freeShippingBarEnabled\` — free shipping progress bar in cart
+- \`frequentlyBoughtTogetherEnabled\` — cross-sell section on product page
+- \`cartUpgradeBannerEnabled\` — upgrade banner per cart item
+- \`cartBundleEnabled\` — bundle offers in cart
+- \`checkoutOrderBumpEnabled\` — order bumps at checkout
+- \`freeShippingThreshold\` — threshold amount for free shipping bar
+
+Always check the flag before rendering: \`if (storeInfo?.upsell?.featureName !== false)\`
+
+### Components Reference
+| Component | Location | Purpose |
+|-----------|----------|---------|
+| FrequentlyBoughtTogether | products/ | Cross-sells with "Add all to cart" on product page |
+| RecommendationSection | products/ | Grid of upsells or related products on product page |
+| CartRecommendationSection | products/ | Cross-sell grid at bottom of cart page |
+| FreeShippingBar | cart/ | Progress bar toward free shipping threshold |
+| CartUpgradeBanner | cart/ | Inline "Upgrade to X for +$Y" per cart item |
+| CartBundleOfferCard | cart/ | Discounted bundle offer card in cart |
+| OrderBumpCard | checkout/ | Checkbox add-on card in checkout sidebar |
+
+ProductRecommendation: \`id\`, \`name\`, \`slug\`, \`basePrice\`, \`salePrice\`, \`images\`, \`type\`, \`inventory\`, \`relationType\`.`;
 }
 
 // ---------------------------------------------------------------------------
