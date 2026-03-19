@@ -69,6 +69,12 @@ const TEMPLATE_FILES = [
   'src/components/layout/footer.tsx',
   'src/components/shared/price-display.tsx',
   'src/components/shared/loading-spinner.tsx',
+  'src/components/products/recommendation-section.tsx',
+  'src/components/products/frequently-bought-together.tsx',
+  'src/components/cart/free-shipping-bar.tsx',
+  'src/components/cart/cart-upgrade-banner.tsx',
+  'src/components/cart/cart-bundle-offer.tsx',
+  'src/components/checkout/order-bump-card.tsx',
   'src/hooks/use-search.ts',
 ];
 
