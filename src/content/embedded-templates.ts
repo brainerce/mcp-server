@@ -5887,7 +5887,7 @@ export function PaymentStep({ checkoutId, className }: PaymentStepProps) {
 
     return (
       <div className={cn('py-8 text-center', className)}>
-        <div className="bg-amber-50 border-amber-200 mx-auto max-w-md rounded-lg border p-6">
+        <div className="mx-auto max-w-md rounded-lg border border-amber-200 bg-amber-50 p-6">
           <svg
             className="mx-auto mb-3 h-10 w-10 text-amber-500"
             fill="none"
@@ -5901,15 +5901,11 @@ export function PaymentStep({ checkoutId, className }: PaymentStepProps) {
               d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4.5c-.77-.833-2.694-.833-3.464 0L3.34 16.5c-.77.833.192 2.5 1.732 2.5z"
             />
           </svg>
-          <h3 className="text-foreground mb-1 text-lg font-semibold">
-            {t('sandboxTitle')}
-          </h3>
-          <p className="text-muted-foreground mb-4 text-sm">
-            {t('sandboxDescription')}
-          </p>
+          <h3 className="text-foreground mb-1 text-lg font-semibold">{t('sandboxTitle')}</h3>
+          <p className="text-muted-foreground mb-4 text-sm">{t('sandboxDescription')}</p>
           <button
             onClick={handleCompleteSandbox}
-            className="bg-amber-500 hover:bg-amber-600 inline-flex items-center rounded-md px-6 py-2.5 text-sm font-medium text-white transition-colors"
+            className="inline-flex items-center rounded-md bg-amber-500 px-6 py-2.5 text-sm font-medium text-white transition-colors hover:bg-amber-600"
           >
             {t('completeTestOrder')}
           </button>
