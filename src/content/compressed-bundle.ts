@@ -165,6 +165,9 @@ function formatCapabilitiesSummary(caps: StoreCapabilities): string {
   lines.push(
     `- Guest checkout tracking: ${caps.connection.guestCheckoutTracking ? 'enabled' : 'disabled'}`
   );
+  lines.push(
+    `- Sandbox payments: ${caps.connection.sandboxPaymentsEnabled ? 'ENABLED — payment step shows test order button (no real charges)' : 'disabled'}`
+  );
 
   return lines.join('\n');
 }

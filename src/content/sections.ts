@@ -298,6 +298,20 @@ function CheckoutPage() {
   if (!paymentData) return <div>Unable to initialize payment</div>;
 
   // Render payment UI based on provider
+  if (paymentData.provider === 'sandbox') {
+    return (
+      <div className="text-center p-6 bg-amber-50 border border-amber-200 rounded-lg">
+        <h3 className="font-semibold mb-2">Test Mode</h3>
+        <p className="text-sm text-gray-600 mb-4">No real payment will be charged.</p>
+        <button onClick={async () => {
+          await client.completeGuestCheckout(checkoutId);
+          window.location.href = \\\`/order-confirmation?checkout_id=\\\${checkoutId}\\\`;
+        }} className="bg-amber-500 text-white px-6 py-2 rounded">
+          Complete Test Order
+        </button>
+      </div>
+    );
+  }
   if (paymentData.provider === 'grow') {
     return <GrowPaymentForm paymentUrl={paymentData.clientSecret} checkoutId={paymentData.checkoutId} />;
   }
@@ -420,11 +434,12 @@ const growProvider = providers.find(p => p.provider === 'grow');
 const paypalProvider = providers.find(p => p.provider === 'paypal');
 \`\`\`
 
-Each provider has: \`id\`, \`provider\` ('stripe'|'grow'|'paypal'), \`name\`, \`publicKey\`, \`stripeAccountId\` (Stripe only), \`supportedMethods\`, \`testMode\`, \`isDefault\`.
+Each provider has: \`id\`, \`provider\` ('stripe'|'grow'|'paypal'|'sandbox'), \`name\`, \`publicKey\`, \`stripeAccountId\` (Stripe only), \`supportedMethods\`, \`testMode\`, \`isDefault\`.
 
 - **Stripe:** \`npm install @stripe/stripe-js @stripe/react-stripe-js\` — \`loadStripe(publicKey, { stripeAccount })\`
 - **Grow:** No SDK — uses iframe with payment URL. Supports credit cards, Bit, Apple Pay, Google Pay.
-- **PayPal:** \`npm install @paypal/react-paypal-js\` — \`PayPalScriptProvider\` + \`PayPalButtons\``;
+- **PayPal:** \`npm install @paypal/react-paypal-js\` — \`PayPalScriptProvider\` + \`PayPalButtons\`
+- **Sandbox:** No SDK needed — when \`sandboxPaymentsEnabled\` is true, \`getPaymentProviders()\` includes a sandbox provider with \`renderType: 'sandbox'\`. Show a "Complete Test Order" button. Call \`completeGuestCheckout(checkoutId)\` to finalize. Orders are marked \`isTestOrder: true\`.`;
 }
 
 // ---------------------------------------------------------------------------

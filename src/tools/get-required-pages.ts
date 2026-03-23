@@ -75,7 +75,8 @@ const DETAILED = `# Required Pages — Detailed Guide
 - Step 1: Customer info (email, name)
 - Step 2: Shipping address form
 - Step 3: Shipping method selection (from rates returned by \`setShippingAddress()\`)
-- Step 4: Payment (auto-detects Stripe/Grow/PayPal via \`getPaymentProviders()\`)
+- Step 4: Payment (auto-detects Stripe/Grow/PayPal/Sandbox via \`getPaymentProviders()\`)
+- If \`sandboxPaymentsEnabled\` is on, a sandbox provider with \`renderType: 'sandbox'\` is included — show a "Complete Test Order" button instead of real payment UI. Call \`completeGuestCheckout(checkoutId)\` to finalize.
 - Order summary sidebar showing \`checkout.lineItems\` (NOT cart.items!)
 - Tax display after address entry
 - Reservation countdown
