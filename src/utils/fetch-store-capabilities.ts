@@ -12,6 +12,7 @@ export interface StoreCapabilities {
     ordersWriteEnabled: boolean;
     guestCheckoutTracking: boolean;
     requireEmailVerification: boolean;
+    sandboxPaymentsEnabled: boolean;
     reservationStrategy: string;
     reservationTimeout: number;
     lowStockWarning: boolean;

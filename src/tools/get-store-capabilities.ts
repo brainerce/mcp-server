@@ -64,6 +64,9 @@ function formatCapabilities(caps: StoreCapabilities): string {
     `- Email verification: ${caps.connection.requireEmailVerification ? 'required' : 'not required'}`
   );
   lines.push(
+    `- Sandbox payments: ${caps.connection.sandboxPaymentsEnabled ? 'enabled (test orders without real payment)' : 'disabled'}`
+  );
+  lines.push(
     `- Inventory reservation: ${caps.connection.reservationStrategy} (${caps.connection.reservationTimeout} min timeout)`
   );
   if (caps.connection.lowStockWarning) {
@@ -109,6 +112,12 @@ function formatCapabilities(caps: StoreCapabilities): string {
   if (caps.connection.requireEmailVerification) {
     suggestions.push(
       'Email verification is required — ALWAYS build the verify-email page. Use get-code-example("verify-email").'
+    );
+  }
+
+  if (caps.connection.sandboxPaymentsEnabled) {
+    suggestions.push(
+      'Sandbox payments are enabled — the PaymentStep component shows a "Complete Test Order" button when renderType is \'sandbox\'. No real charges. Test orders are marked isTestOrder: true.'
     );
   }
 
