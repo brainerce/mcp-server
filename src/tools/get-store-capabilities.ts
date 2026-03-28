@@ -16,6 +16,11 @@ function formatCapabilities(caps: StoreCapabilities): string {
   // Store info
   lines.push(`## Store: ${caps.store.name} (${caps.store.currency})`);
   lines.push(`Language: ${caps.store.language}`);
+  if (caps.store.i18n?.enabled) {
+    lines.push(
+      `Multi-language: ENABLED — locales: ${caps.store.i18n.supportedLocales.join(', ')} (default: ${caps.store.i18n.defaultLocale})`
+    );
+  }
   lines.push('');
 
   // Features
@@ -124,6 +129,14 @@ function formatCapabilities(caps: StoreCapabilities): string {
   if (caps.connection.reservationStrategy !== 'ON_PAYMENT') {
     suggestions.push(
       'Inventory reservation is active — show a countdown timer. Use get-code-example("reservation-countdown").'
+    );
+  }
+
+  if (caps.store.i18n?.enabled && caps.store.i18n.supportedLocales.length > 1) {
+    suggestions.push(
+      `Multi-language is enabled (${caps.store.i18n.supportedLocales.join(', ')}). ` +
+        'Use client.setLocale(locale) before fetching content. ' +
+        'Consider locale-prefixed routes (/he/products, /en/products) and a language switcher in the header.'
     );
   }
 

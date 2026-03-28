@@ -65,6 +65,13 @@ DO NOT STOP until all 13 pages + header are implemented:
 13. \`/account\` — Account dashboard
 14. Header component with cart count + search
 
+## Multi-Language
+If the store has multi-language enabled (check build-store output), implement:
+- Locale-prefixed routes: /[locale]/products instead of /products
+- Call client.setLocale(locale) based on URL prefix
+- Language switcher in header
+- dir="rtl" on <html> for RTL locales (he, ar)
+
 ## Step 3: Validate
 After building all pages, call \`validate-store\` with the list of files you created to verify nothing is missing.
 

@@ -6,6 +6,11 @@ export interface StoreCapabilities {
     name: string;
     currency: string;
     language: string;
+    i18n?: {
+      enabled: boolean;
+      defaultLocale: string;
+      supportedLocales: string[];
+    };
   };
   connection: {
     allowedScopes: string[];

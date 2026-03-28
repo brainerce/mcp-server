@@ -5,6 +5,11 @@ export interface StoreInfo {
   name: string;
   currency: string;
   language: string;
+  i18n?: {
+    enabled: boolean;
+    defaultLocale: string;
+    supportedLocales: string[];
+  };
 }
 
 export async function fetchStoreInfo(
@@ -39,6 +44,7 @@ export async function fetchStoreInfo(
             name: json.name || json.storeName || 'My Store',
             currency: json.currency || 'USD',
             language: json.language || 'en',
+            ...(json.i18n ? { i18n: json.i18n } : {}),
           });
         } catch {
           reject(new Error('Invalid response from API'));
