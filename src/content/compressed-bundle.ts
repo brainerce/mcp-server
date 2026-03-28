@@ -108,6 +108,20 @@ function formatCapabilitiesSummary(caps: StoreCapabilities): string {
 
   lines.push(`## Store: ${caps.store.name}`);
   lines.push(`Currency: ${caps.store.currency} | Language: ${caps.store.language}`);
+  if (caps.store.i18n?.enabled && caps.store.i18n.supportedLocales.length > 1) {
+    lines.push(
+      `Multi-language: ${caps.store.i18n.supportedLocales.join(', ')} (default: ${caps.store.i18n.defaultLocale})`
+    );
+    lines.push('');
+    lines.push('### i18n Implementation');
+    lines.push(
+      '- Call `client.setLocale(locale)` at app init based on URL prefix or user preference'
+    );
+    lines.push('- All getProducts/getCategories/getBrands calls auto-include the locale');
+    lines.push('- Use locale-prefixed routes: `/[locale]/products`, `/[locale]/products/[slug]`');
+    lines.push('- Add a language switcher component in the header');
+    lines.push('- RTL locales (he, ar): set `<html dir="rtl">` — flexbox reversal is automatic');
+  }
   lines.push('');
   lines.push('### Configured Features');
 

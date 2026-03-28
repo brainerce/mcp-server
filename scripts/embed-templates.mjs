@@ -45,7 +45,7 @@ const TEMPLATE_FILES = [
   'src/app/api/auth/logout/route.ts',
   'src/app/api/auth/reset-callback/route.ts',
   'src/app/api/auth/reset-password/route.ts',
-  'src/middleware.ts',
+  'src/middleware.ts.ejs',
   'src/components/products/product-card.tsx',
   'src/components/products/product-grid.tsx',
   'src/components/products/variant-selector.tsx',
