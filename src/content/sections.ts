@@ -208,6 +208,7 @@ async function startCheckout() {
 4. Start checkout session (\`startGuestCheckout()\` or \`createCheckout()\`)
 5. Set shipping address (includes required email) → \`setShippingAddress()\`
 6. Select shipping method → \`selectShippingMethod()\`
+6b. (Optional) Set checkout custom fields → \`setCheckoutCustomFields()\` — surcharges auto-calculated
 7. Create payment intent → \`createPaymentIntent()\` → returns \`{ clientSecret, provider }\`
 8. Branch on \`provider\`: \`'stripe'\` → Stripe Elements, \`'grow'\` → iframe, \`'paypal'\` → PayPal Buttons
 9. **Order is created AUTOMATICALLY after payment succeeds (via webhook) — for ALL providers!**
