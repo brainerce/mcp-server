@@ -796,9 +796,14 @@ const { bundles } = await client.getCartBundles(cartId);
 // bundles[].bundleProduct — the product to offer
 // bundles[].originalPrice / bundles[].discountedPrice — prices
 // bundles[].discountType ('PERCENTAGE' | 'FIXED_AMOUNT') + discountValue
+// bundles[].requiresVariantSelection — true if customer must pick a variant
+// bundles[].lockedVariant — set if admin pre-selected a specific variant
+// bundles[].bundleProduct.variants — available variants (only when requiresVariantSelection)
 
 // Add a bundle to cart (applies the discount automatically):
 await client.addBundleToCart(cartId, bundleOfferId);
+// For products with variants — pass the selected variantId:
+await client.addBundleToCart(cartId, bundleOfferId, selectedVariantId);
 // Remove a bundle from cart:
 await client.removeBundleFromCart(cartId, bundleOfferId);
 // Detect already-added bundles: check cart.items for metadata?.isBundleItem === true
@@ -823,9 +828,14 @@ const { bumps } = await client.getCheckoutBumps(checkoutId);
 // bumps[].bumpProduct — product to offer
 // bumps[].originalPrice / discountedPrice — with optional discount
 // bumps[].title / description — display text
+// bumps[].requiresVariantSelection — true if customer must pick a variant
+// bumps[].lockedVariant — set if admin pre-selected a specific variant
+// bumps[].bumpProduct.variants — available variants (only when requiresVariantSelection)
 
 // Add a bump to cart:
 await client.addOrderBump(cartId, bumpId);
+// For products with variants — pass the selected variantId:
+await client.addOrderBump(cartId, bumpId, selectedVariantId);
 // Remove a bump:
 await client.removeOrderBump(cartId, bumpId);
 // Detect already-added bumps: check cart.items for metadata?.isOrderBump === true
@@ -850,10 +860,11 @@ Always check the flag before rendering: \`if (storeInfo?.upsell?.featureName !==
 | CartRecommendationSection | products/ | Cross-sell grid at bottom of cart page |
 | FreeShippingBar | cart/ | Progress bar toward free shipping threshold |
 | CartUpgradeBanner | cart/ | Inline "Upgrade to X for +$Y" per cart item |
-| CartBundleOfferCard | cart/ | Discounted bundle offer card in cart |
-| OrderBumpCard | checkout/ | Checkbox add-on card in checkout sidebar |
+| CartBundleOfferCard | cart/ | Discounted bundle offer card in cart (with inline variant selector for variable products) |
+| OrderBumpCard | checkout/ | Checkbox add-on card in checkout sidebar (with inline variant selector for variable products) |
 
-ProductRecommendation: \`id\`, \`name\`, \`slug\`, \`basePrice\`, \`salePrice\`, \`images\`, \`type\`, \`inventory\`, \`relationType\`.`;
+ProductRecommendation: \`id\`, \`name\`, \`slug\`, \`basePrice\`, \`salePrice\`, \`images\`, \`type\`, \`inventory\`, \`relationType\`, \`variants?\` (when variant selection needed).
+OrderBump/CartBundleOffer: includes \`requiresVariantSelection\` (boolean) and \`lockedVariant?\` (\`{ id, name, attributes }\`).`;
 }
 
 // ---------------------------------------------------------------------------
