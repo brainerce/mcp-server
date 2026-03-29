@@ -8310,13 +8310,15 @@ export function CartBundleOfferCard({ offer, cartId, onAdd, className }: CartBun
 
   const selectedVariant = useMemo(() => {
     if (!requiresSelection || !variants) return null;
-    return variants.find((v) => {
-      const opts = getVariantOptions(v as any);
-      return attributeGroups.every((group) => {
-        const opt = opts.find((o) => o.name === group.name);
-        return opt && selectedAttrs[group.name] === opt.value;
-      });
-    }) ?? null;
+    return (
+      variants.find((v) => {
+        const opts = getVariantOptions(v as any);
+        return attributeGroups.every((group) => {
+          const opt = opts.find((o) => o.name === group.name);
+          return opt && selectedAttrs[group.name] === opt.value;
+        });
+      }) ?? null
+    );
   }, [requiresSelection, variants, selectedAttrs, attributeGroups]);
 
   const effectiveVariantId = selectedVariant?.id ?? selectedVariantId;
@@ -8362,12 +8364,14 @@ export function CartBundleOfferCard({ offer, cartId, onAdd, className }: CartBun
     return { displayOriginal: effectivePrice, displayDiscounted: discounted, discountLabel: label };
   }, [selectedVariant, offer.originalPrice, offer.discountType, offer.discountValue, currency]);
 
-  const isOos = selectedVariant?.inventory?.trackingMode !== 'NOT_TRACKED' &&
+  const isOos =
+    selectedVariant?.inventory?.trackingMode !== 'NOT_TRACKED' &&
     selectedVariant?.inventory?.available != null &&
     selectedVariant.inventory.available <= 0;
 
-  const lockedLabel = offer.lockedVariant?.name
-    ?? (offer.lockedVariant?.attributes
+  const lockedLabel =
+    offer.lockedVariant?.name ??
+    (offer.lockedVariant?.attributes
       ? Object.values(offer.lockedVariant.attributes).join(' / ')
       : null);
 
@@ -8396,12 +8400,7 @@ export function CartBundleOfferCard({ offer, cartId, onAdd, className }: CartBun
   }
 
   return (
-    <div
-      className={cn(
-        'bg-background border-border rounded-lg border p-4',
-        className
-      )}
-    >
+    <div className={cn('bg-background border-border rounded-lg border p-4', className)}>
       <div className="flex items-center gap-4">
         {/* Product image */}
         <div className="bg-muted relative h-16 w-16 flex-shrink-0 overflow-hidden rounded">
@@ -8427,9 +8426,7 @@ export function CartBundleOfferCard({ offer, cartId, onAdd, className }: CartBun
           {offer.description && (
             <p className="text-muted-foreground mt-0.5 text-xs">{offer.description}</p>
           )}
-          {lockedLabel && (
-            <p className="text-muted-foreground mt-0.5 text-xs">{lockedLabel}</p>
-          )}
+          {lockedLabel && <p className="text-muted-foreground mt-0.5 text-xs">{lockedLabel}</p>}
           <div className="mt-1 flex items-center gap-2">
             <span className="text-muted-foreground text-sm line-through">
               {formatPrice(displayOriginal, { currency }) as string}
@@ -8453,7 +8450,11 @@ export function CartBundleOfferCard({ offer, cartId, onAdd, className }: CartBun
             'disabled:cursor-not-allowed disabled:opacity-50'
           )}
         >
-          {adding ? t('addingBundle') : requiresSelection && !canAdd ? (t('selectOptions') || 'Select options') : t('addBundleItem')}
+          {adding
+            ? t('addingBundle')
+            : requiresSelection && !canAdd
+              ? t('selectOptions') || 'Select options'
+              : t('addBundleItem')}
         </button>
       </div>
 
@@ -8474,7 +8475,8 @@ export function CartBundleOfferCard({ offer, cartId, onAdd, className }: CartBun
                     return opts.some((o) => o.name === k && o.value === sv);
                   });
                 });
-                const isVariantOos = variantForValue?.inventory?.trackingMode !== 'NOT_TRACKED' &&
+                const isVariantOos =
+                  variantForValue?.inventory?.trackingMode !== 'NOT_TRACKED' &&
                   variantForValue?.inventory?.available != null &&
                   variantForValue.inventory.available <= 0;
 
@@ -8489,7 +8491,7 @@ export function CartBundleOfferCard({ offer, cartId, onAdd, className }: CartBun
                       isSelected
                         ? 'border-primary bg-primary text-primary-foreground'
                         : 'border-border text-foreground hover:border-primary/50',
-                      isVariantOos && 'cursor-not-allowed opacity-40 line-through'
+                      isVariantOos && 'cursor-not-allowed line-through opacity-40'
                     )}
                   >
                     {value}
@@ -8559,13 +8561,15 @@ export function OrderBumpCard({ bump, isAdded, onToggle, loading, className }: O
   // Find matching variant based on selected attributes
   const selectedVariant = useMemo(() => {
     if (!requiresSelection || !variants) return null;
-    return variants.find((v) => {
-      const opts = getVariantOptions(v as any);
-      return attributeGroups.every((group) => {
-        const opt = opts.find((o) => o.name === group.name);
-        return opt && selectedAttrs[group.name] === opt.value;
-      });
-    }) ?? null;
+    return (
+      variants.find((v) => {
+        const opts = getVariantOptions(v as any);
+        return attributeGroups.every((group) => {
+          const opt = opts.find((o) => o.name === group.name);
+          return opt && selectedAttrs[group.name] === opt.value;
+        });
+      }) ?? null
+    );
   }, [requiresSelection, variants, selectedAttrs, attributeGroups]);
 
   // Update selectedVariantId when variant match changes
@@ -8612,13 +8616,15 @@ export function OrderBumpCard({ bump, isAdded, onToggle, loading, className }: O
   }, [selectedVariant, bump.originalPrice, bump.discountType, bump.discountValue]);
 
   // Check if selected variant is out of stock
-  const isOos = selectedVariant?.inventory?.trackingMode !== 'NOT_TRACKED' &&
+  const isOos =
+    selectedVariant?.inventory?.trackingMode !== 'NOT_TRACKED' &&
     selectedVariant?.inventory?.available != null &&
     selectedVariant.inventory.available <= 0;
 
   // Locked variant label
-  const lockedLabel = bump.lockedVariant?.name
-    ?? (bump.lockedVariant?.attributes
+  const lockedLabel =
+    bump.lockedVariant?.name ??
+    (bump.lockedVariant?.attributes
       ? Object.values(bump.lockedVariant.attributes).join(' / ')
       : null);
 
@@ -8668,9 +8674,7 @@ export function OrderBumpCard({ bump, isAdded, onToggle, loading, className }: O
           )}
 
           {/* Locked variant label */}
-          {lockedLabel && (
-            <p className="text-muted-foreground mt-0.5 text-xs">{lockedLabel}</p>
-          )}
+          {lockedLabel && <p className="text-muted-foreground mt-0.5 text-xs">{lockedLabel}</p>}
 
           {/* Price */}
           <div className="mt-1 flex items-center gap-2">
@@ -8716,7 +8720,8 @@ export function OrderBumpCard({ bump, isAdded, onToggle, loading, className }: O
                     return opts.some((o) => o.name === k && o.value === sv);
                   });
                 });
-                const isVariantOos = variantForValue?.inventory?.trackingMode !== 'NOT_TRACKED' &&
+                const isVariantOos =
+                  variantForValue?.inventory?.trackingMode !== 'NOT_TRACKED' &&
                   variantForValue?.inventory?.available != null &&
                   variantForValue.inventory.available <= 0;
 
@@ -8731,7 +8736,7 @@ export function OrderBumpCard({ bump, isAdded, onToggle, loading, className }: O
                       isSelected
                         ? 'border-primary bg-primary text-primary-foreground'
                         : 'border-border text-foreground hover:border-primary/50',
-                      isVariantOos && 'cursor-not-allowed opacity-40 line-through'
+                      isVariantOos && 'cursor-not-allowed line-through opacity-40'
                     )}
                   >
                     {value}
