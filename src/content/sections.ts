@@ -162,7 +162,7 @@ import {
   getVariantPrice, getVariantOptions, getStockStatus,
   getCartItemName, getCartItemImage,
   getDescriptionContent, isHtmlDescription,
-  getProductMetafieldValue,
+  getProductMetafieldValue, getProductCustomizationFields,
 } from 'brainerce';
 \`\`\``;
 }
@@ -598,6 +598,35 @@ const material = getProductMetafieldValue(product, 'material');
 \`\`\`
 
 **Metafield fields:** \`definitionName\` (display label), \`definitionKey\` (lookup key), \`value\`, \`type\` (IMAGE, GALLERY, URL, COLOR, BOOLEAN, DATE, DATETIME, TEXT, TEXTAREA, NUMBER, DIMENSION, WEIGHT, JSON)
+
+### Product Customization Fields (Customer Input)
+
+Some products allow customers to provide input at purchase time (e.g., text on a cake, upload a logo). Check \`product.customizationFields\` and render input fields accordingly.
+
+\`\`\`typescript
+import { getProductCustomizationFields } from 'brainerce';
+import type { ProductCustomizationField } from 'brainerce';
+
+const fields = getProductCustomizationFields(product);
+
+// Render input for each field based on field.type:
+// TEXT/TEXTAREA → text input, NUMBER → number input, BOOLEAN → checkbox,
+// COLOR → color picker, DATE → date picker, IMAGE → file upload, etc.
+// Check field.required, field.minLength, field.maxLength, field.enumValues for validation.
+
+// Pass customer values in metadata when adding to cart:
+await client.addToCart(cartId, {
+  productId: product.id,
+  quantity: 1,
+  metadata: { cake_text: 'Happy Birthday!' },
+});
+
+// For IMAGE fields, upload first:
+const { url } = await client.uploadCustomizationFile(file);
+// Then use the URL in metadata: metadata: { logo: url }
+\`\`\`
+
+**Customization field properties:** \`key\`, \`name\` (display label), \`type\`, \`required\`, \`minLength\`, \`maxLength\`, \`minValue\`, \`maxValue\`, \`enumValues\`, \`defaultValue\`, \`position\`
 
 ### Downloadable / Digital Products
 
