@@ -55,6 +55,12 @@ import {
   GET_PAGE_CODE_SCHEMA,
   handleGetPageCode,
 } from './tools/get-page-code.js';
+import {
+  GET_INTEGRATION_GUIDE_NAME,
+  GET_INTEGRATION_GUIDE_DESCRIPTION,
+  GET_INTEGRATION_GUIDE_SCHEMA,
+  handleGetIntegrationGuide,
+} from './tools/get-integration-guide.js';
 
 // Resources
 import {
@@ -145,6 +151,13 @@ export function createServer(): McpServer {
     GET_PAGE_CODE_DESCRIPTION,
     GET_PAGE_CODE_SCHEMA,
     handleGetPageCode
+  );
+
+  server.tool(
+    GET_INTEGRATION_GUIDE_NAME,
+    GET_INTEGRATION_GUIDE_DESCRIPTION,
+    GET_INTEGRATION_GUIDE_SCHEMA,
+    handleGetIntegrationGuide
   );
 
   // ── Resources ─────────────────────────────────────────────────────────
