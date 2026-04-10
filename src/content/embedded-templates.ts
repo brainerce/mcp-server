@@ -2090,9 +2090,7 @@ function CheckoutContent() {
           {step === 'custom-fields' && checkout && (
             <div>
               <div className="mb-4 flex items-center justify-between">
-                <h2 className="text-foreground text-lg font-semibold">
-                  {t('customFieldsTitle')}
-                </h2>
+                <h2 className="text-foreground text-lg font-semibold">{t('customFieldsTitle')}</h2>
                 <button
                   type="button"
                   onClick={() => setStep(deliveryType === 'pickup' ? 'pickup' : 'shipping')}
