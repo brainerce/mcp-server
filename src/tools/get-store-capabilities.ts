@@ -15,7 +15,11 @@ function formatCapabilities(caps: StoreCapabilities): string {
   const lines: string[] = [];
 
   // Store info
-  lines.push(`## Store: ${caps.store.name} (${caps.store.currency})`);
+  const channelSuffix =
+    caps.store.channelName && caps.store.channelName !== caps.store.name
+      ? ` — Channel: "${caps.store.channelName}"`
+      : '';
+  lines.push(`## Store: ${caps.store.name} (${caps.store.currency})${channelSuffix}`);
   lines.push(`Language: ${caps.store.language}`);
   if (caps.store.i18n?.enabled) {
     lines.push(
@@ -58,6 +62,11 @@ function formatCapabilities(caps: StoreCapabilities): string {
       : '❌ No downloadable products'
   );
   lines.push(caps.features.hasCoupons ? '✅ Coupons available' : '❌ No coupons');
+  lines.push(
+    caps.features.hasCheckoutCustomFields
+      ? '✅ Checkout custom fields configured (surcharges may apply)'
+      : '❌ No checkout custom fields'
+  );
 
   lines.push('');
 
@@ -113,6 +122,12 @@ function formatCapabilities(caps: StoreCapabilities): string {
 
   if (caps.features.hasCoupons) {
     suggestions.push('Add a coupon input to the cart. Use get-code-example("coupon-input").');
+  }
+
+  if (caps.features.hasCheckoutCustomFields) {
+    suggestions.push(
+      'Checkout custom fields are configured. Build a step between shipping/pickup and payment using getCheckoutCustomFields() + setCheckoutCustomFields(). Render checkout.appliedSurcharges in the order summary so customers see what they\'re paying for. Use get-code-example("checkout-custom-fields").'
+    );
   }
 
   if (caps.connection.requireEmailVerification) {
