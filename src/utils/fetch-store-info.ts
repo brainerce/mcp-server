@@ -1,6 +1,3 @@
-import https from 'https';
-import http from 'http';
-
 export interface StoreInfo {
   name: string;
   currency: string;
@@ -17,48 +14,39 @@ export async function fetchStoreInfo(
   baseUrl = 'https://api.brainerce.com'
 ): Promise<StoreInfo> {
   const url = `${baseUrl}/api/vc/${connectionId}/info`;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10000);
 
-  return new Promise((resolve, reject) => {
-    const client = url.startsWith('https') ? https : http;
+  let res: Response;
+  try {
+    res = await fetch(url, { signal: controller.signal });
+  } catch (err) {
+    if ((err as Error).name === 'AbortError') {
+      throw new Error('Request timed out');
+    }
+    throw new Error(`Failed to connect to Brainerce API: ${(err as Error).message}`);
+  } finally {
+    clearTimeout(timeout);
+  }
 
-    const req = client.get(url, { timeout: 10000 }, (res) => {
-      let data = '';
+  if (res.status === 404) {
+    throw new Error(`Connection ID "${connectionId}" not found. Check your dashboard.`);
+  }
+  if (!res.ok) {
+    throw new Error(`API returned status ${res.status}`);
+  }
 
-      res.on('data', (chunk: string) => {
-        data += chunk;
-      });
+  let json: Record<string, unknown>;
+  try {
+    json = (await res.json()) as Record<string, unknown>;
+  } catch {
+    throw new Error('Invalid response from API');
+  }
 
-      res.on('end', () => {
-        if (res.statusCode && res.statusCode >= 400) {
-          if (res.statusCode === 404) {
-            reject(new Error(`Connection ID "${connectionId}" not found. Check your dashboard.`));
-          } else {
-            reject(new Error(`API returned status ${res.statusCode}`));
-          }
-          return;
-        }
-
-        try {
-          const json = JSON.parse(data);
-          resolve({
-            name: json.name || json.storeName || 'My Store',
-            currency: json.currency || 'USD',
-            language: json.language || 'en',
-            ...(json.i18n ? { i18n: json.i18n } : {}),
-          });
-        } catch {
-          reject(new Error('Invalid response from API'));
-        }
-      });
-    });
-
-    req.on('error', (err: Error) => {
-      reject(new Error(`Failed to connect to Brainerce API: ${err.message}`));
-    });
-
-    req.on('timeout', () => {
-      req.destroy();
-      reject(new Error('Request timed out'));
-    });
-  });
+  return {
+    name: (json.name as string) || (json.storeName as string) || 'My Store',
+    currency: (json.currency as string) || 'USD',
+    language: (json.language as string) || 'en',
+    ...(json.i18n ? { i18n: json.i18n as StoreInfo['i18n'] } : {}),
+  };
 }

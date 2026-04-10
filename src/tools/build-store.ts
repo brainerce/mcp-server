@@ -32,9 +32,10 @@ export async function handleBuildStore(args: {
   storeStyle?: string;
 }) {
   // Fetch live capabilities (graceful fallback if API unreachable)
+  const baseUrl = (process.env.BRAINERCE_API_URL || 'https://api.brainerce.com').replace(/\/$/, '');
   let capabilities = null;
   try {
-    capabilities = await fetchStoreCapabilities(args.connectionId);
+    capabilities = await fetchStoreCapabilities(args.connectionId, baseUrl);
   } catch {
     // API unreachable — continue without capabilities
   }

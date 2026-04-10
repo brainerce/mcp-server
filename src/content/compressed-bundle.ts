@@ -206,7 +206,6 @@ export function buildStoreBundle(options: BuildBundleOptions): string {
     storeName,
     currency,
     language: capabilities?.store.language || 'en',
-    apiUrl: 'https://api.brainerce.com',
   };
 
   const sections: string[] = [];
