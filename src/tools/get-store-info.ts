@@ -12,7 +12,11 @@ export const GET_STORE_INFO_SCHEMA = {
 
 export async function handleGetStoreInfo(args: { connectionId: string }) {
   try {
-    const info = await fetchStoreInfo(args.connectionId);
+    const baseUrl = (process.env.BRAINERCE_API_URL || 'https://api.brainerce.com').replace(
+      /\/$/,
+      ''
+    );
+    const info = await fetchStoreInfo(args.connectionId, baseUrl);
     return {
       content: [
         {

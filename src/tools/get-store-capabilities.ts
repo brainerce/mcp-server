@@ -153,7 +153,11 @@ function formatCapabilities(caps: StoreCapabilities): string {
 
 export async function handleGetStoreCapabilities(args: { connectionId: string }) {
   try {
-    const caps = await fetchStoreCapabilities(args.connectionId);
+    const baseUrl = (process.env.BRAINERCE_API_URL || 'https://api.brainerce.com').replace(
+      /\/$/,
+      ''
+    );
+    const caps = await fetchStoreCapabilities(args.connectionId, baseUrl);
     return {
       content: [{ type: 'text' as const, text: formatCapabilities(caps) }],
     };
