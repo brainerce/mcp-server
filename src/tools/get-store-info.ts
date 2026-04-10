@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { fetchStoreInfo } from '../utils/fetch-store-info.js';
+import { resolveStoreInfo, getCandidateApiUrls } from '../utils/fetch-store-info.js';
 
 export const GET_STORE_INFO_NAME = 'get-store-info';
 
@@ -12,21 +12,18 @@ export const GET_STORE_INFO_SCHEMA = {
 
 export async function handleGetStoreInfo(args: { connectionId: string }) {
   try {
-    const baseUrl = (process.env.BRAINERCE_API_URL || 'https://api.brainerce.com').replace(
-      /\/$/,
-      ''
-    );
-    const info = await fetchStoreInfo(args.connectionId, baseUrl);
+    const resolved = await resolveStoreInfo(args.connectionId, getCandidateApiUrls());
     return {
       content: [
         {
           type: 'text' as const,
           text: JSON.stringify(
             {
-              name: info.name,
-              currency: info.currency,
-              language: info.language,
+              name: resolved.info.name,
+              currency: resolved.info.currency,
+              language: resolved.info.language,
               connectionId: args.connectionId,
+              apiBaseUrl: resolved.apiBaseUrl,
             },
             null,
             2
