@@ -1,5 +1,12 @@
 export interface StoreInfo {
+  /**
+   * Display name — prefers the per-connection channel name (what the user
+   * sees in their Brainerce dashboard sales-channel card), falling back to
+   * the parent store name.
+   */
   name: string;
+  /** Parent store name (the account-level store). */
+  storeName: string;
   currency: string;
   language: string;
   i18n?: {
@@ -62,8 +69,12 @@ export async function fetchStoreInfo(
     throw new Error(`Invalid response from ${baseUrl}`);
   }
 
+  // Display name priority: channelName (per-connection) → storeName (account-level) → fallback.
+  const storeName = (json.storeName as string) || (json.name as string) || 'My Store';
+  const displayName = (json.channelName as string) || storeName;
   return {
-    name: (json.name as string) || (json.storeName as string) || 'My Store',
+    name: displayName,
+    storeName,
     currency: (json.currency as string) || 'USD',
     language: (json.language as string) || 'en',
     ...(json.i18n ? { i18n: json.i18n as StoreInfo['i18n'] } : {}),

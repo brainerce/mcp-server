@@ -1,6 +1,9 @@
 export interface StoreCapabilities {
   store: {
+    /** Parent store name (account-level). */
     name: string;
+    /** Per-connection channel display name (what the user sees in the dashboard). */
+    channelName?: string;
     currency: string;
     language: string;
     i18n?: {
@@ -27,6 +30,7 @@ export interface StoreCapabilities {
     hasDiscountRules: boolean;
     hasDownloadableProducts: boolean;
     hasCoupons: boolean;
+    hasCheckoutCustomFields: boolean;
   };
 }
 

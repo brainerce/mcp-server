@@ -13,6 +13,7 @@ export const GET_SDK_DOCS_SCHEMA = {
       'products',
       'cart',
       'checkout',
+      'checkout-custom-fields',
       'payment',
       'auth',
       'order-confirmation',
