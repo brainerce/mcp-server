@@ -30,6 +30,19 @@ export interface StoreCapabilities {
   };
 }
 
+export interface ResolvedStoreCapabilities {
+  capabilities: StoreCapabilities;
+  apiBaseUrl: string;
+  fellBack: boolean;
+}
+
+class ConnectionNotFoundError extends Error {
+  readonly code = 'NOT_FOUND' as const;
+  constructor(connectionId: string, baseUrl: string) {
+    super(`Connection "${connectionId}" not found at ${baseUrl}`);
+  }
+}
+
 export async function fetchStoreCapabilities(
   connectionId: string,
   baseUrl = 'https://api.brainerce.com'
@@ -43,23 +56,58 @@ export async function fetchStoreCapabilities(
     res = await fetch(url, { signal: controller.signal });
   } catch (err) {
     if ((err as Error).name === 'AbortError') {
-      throw new Error('Request timed out');
+      throw new Error(`Request to ${baseUrl} timed out`);
     }
-    throw new Error(`Failed to connect to Brainerce API: ${(err as Error).message}`);
+    throw new Error(`Failed to connect to ${baseUrl}: ${(err as Error).message}`);
   } finally {
     clearTimeout(timeout);
   }
 
   if (res.status === 404) {
-    throw new Error(`Connection ID "${connectionId}" not found. Check your dashboard.`);
+    throw new ConnectionNotFoundError(connectionId, baseUrl);
   }
   if (!res.ok) {
-    throw new Error(`API returned status ${res.status}`);
+    throw new Error(`${baseUrl} returned status ${res.status}`);
   }
 
   try {
     return (await res.json()) as StoreCapabilities;
   } catch {
-    throw new Error('Invalid response from API');
+    throw new Error(`Invalid response from ${baseUrl}`);
   }
+}
+
+/** Same auto-discovery logic as resolveStoreInfo, for capabilities. */
+export async function resolveStoreCapabilities(
+  connectionId: string,
+  candidateUrls: string[]
+): Promise<ResolvedStoreCapabilities> {
+  const urls = candidateUrls.filter((u, i) => u && candidateUrls.indexOf(u) === i);
+  if (urls.length === 0) {
+    throw new Error('No API URLs to try');
+  }
+
+  let lastError: Error | undefined;
+  let allNotFound = true;
+
+  for (let i = 0; i < urls.length; i++) {
+    const baseUrl = urls[i];
+    try {
+      const capabilities = await fetchStoreCapabilities(connectionId, baseUrl);
+      return { capabilities, apiBaseUrl: baseUrl, fellBack: i > 0 };
+    } catch (err) {
+      lastError = err as Error;
+      const isNotFound = (err as { code?: string }).code === 'NOT_FOUND';
+      if (!isNotFound) {
+        allNotFound = false;
+      }
+    }
+  }
+
+  if (allNotFound) {
+    throw new Error(
+      `Connection "${connectionId}" not found in any known environment (${urls.join(', ')}).`
+    );
+  }
+  throw lastError || new Error('Failed to resolve store capabilities');
 }

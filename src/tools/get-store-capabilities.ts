@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { fetchStoreCapabilities, StoreCapabilities } from '../utils/fetch-store-capabilities.js';
+import { resolveStoreCapabilities, StoreCapabilities } from '../utils/fetch-store-capabilities.js';
+import { getCandidateApiUrls } from '../utils/fetch-store-info.js';
 
 export const GET_STORE_CAPABILITIES_NAME = 'get-store-capabilities';
 
@@ -153,13 +154,9 @@ function formatCapabilities(caps: StoreCapabilities): string {
 
 export async function handleGetStoreCapabilities(args: { connectionId: string }) {
   try {
-    const baseUrl = (process.env.BRAINERCE_API_URL || 'https://api.brainerce.com').replace(
-      /\/$/,
-      ''
-    );
-    const caps = await fetchStoreCapabilities(args.connectionId, baseUrl);
+    const resolved = await resolveStoreCapabilities(args.connectionId, getCandidateApiUrls());
     return {
-      content: [{ type: 'text' as const, text: formatCapabilities(caps) }],
+      content: [{ type: 'text' as const, text: formatCapabilities(resolved.capabilities) }],
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Failed to fetch store capabilities';

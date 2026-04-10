@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { buildStoreBundle } from '../content/compressed-bundle.js';
-import { fetchStoreCapabilities } from '../utils/fetch-store-capabilities.js';
+import { resolveStoreCapabilities } from '../utils/fetch-store-capabilities.js';
+import { getCandidateApiUrls } from '../utils/fetch-store-info.js';
 
 export const BUILD_STORE_NAME = 'build-store';
 
@@ -31,13 +32,14 @@ export async function handleBuildStore(args: {
   currency?: string;
   storeStyle?: string;
 }) {
-  // Fetch live capabilities (graceful fallback if API unreachable)
-  const baseUrl = (process.env.BRAINERCE_API_URL || 'https://api.brainerce.com').replace(/\/$/, '');
+  // Fetch live capabilities across known environments. Graceful fallback if
+  // the connection isn't found or the API is unreachable.
   let capabilities = null;
   try {
-    capabilities = await fetchStoreCapabilities(args.connectionId, baseUrl);
+    const resolved = await resolveStoreCapabilities(args.connectionId, getCandidateApiUrls());
+    capabilities = resolved.capabilities;
   } catch {
-    // API unreachable — continue without capabilities
+    // Connection not found in any env — continue without capabilities
   }
 
   const bundle = buildStoreBundle({
