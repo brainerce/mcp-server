@@ -144,7 +144,7 @@ function formatCapabilities(caps: StoreCapabilities): string {
 
   if (caps.connection.reservationStrategy !== 'ON_PAYMENT') {
     suggestions.push(
-      'Inventory reservation is active — show a countdown timer. Use get-code-example("reservation-countdown").'
+      'Inventory reservation is active — show a countdown timer. Use get-code-example with operation "reservation-countdown".'
     );
   }
 
@@ -158,7 +158,7 @@ function formatCapabilities(caps: StoreCapabilities): string {
 
   if (suggestions.length === 0) {
     suggestions.push(
-      'Start by building the required pages. Use get-required-pages() for the checklist.'
+      'Start by building the required features. Use get-required-features with this connectionId for the checklist.'
     );
   }
 

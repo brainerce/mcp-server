@@ -1450,46 +1450,7 @@ Also call \`handlePaymentSuccess(checkoutId)\` to clear purchased items from the
 }
 
 // ---------------------------------------------------------------------------
-// 14. Required Pages & Checklist
-// ---------------------------------------------------------------------------
-export function getRequiredPagesSection(currency: string): string {
-  return `## Required Pages Checklist
-
-- [ ] **Home** (\`/\`) — Hero, featured products, categories
-- [ ] **Products** (\`/products\`) — Product list with **infinite scroll** (50 per page)
-- [ ] **Product Detail** (\`/products/[slug]\`) — Images (switch on variant!), description, variants, metafields, add to cart. Use \`client.getProductBySlug(slug)\`!
-- [ ] **Cart** (\`/cart\`) — Item list with **checkboxes** (partial checkout), quantities, coupon input, subtotal & discount
-- [ ] **Checkout** (\`/checkout\`) — Customer info → Shipping → Payment → Order summary with discount & tax
-- [ ] **⚠️ Order Confirmation** (\`/order-confirmation\`) — MUST call \`waitForOrder(checkoutId)\` + \`handlePaymentSuccess(checkoutId)\`!
-- [ ] **Login** (\`/login\`) — Email/password + social login buttons. Handle \`requiresVerification\` → /verify-email
-- [ ] **Register** (\`/register\`) — Registration + social signup. Handle \`requiresVerification\` → /verify-email
-- [ ] **⚠️ Verify Email** (\`/verify-email\`) — 6-digit code + resend. **ALWAYS create** even if disabled
-- [ ] **OAuth Callback** (\`/auth/callback\`) — Handle OAuth redirect with token from URL params
-- [ ] **Account** (\`/account\`) — Profile (\`getMyProfile()\`) + order history (\`getMyOrders()\`). Protected page.
-- [ ] **Header** — Logo, nav, cart icon with count, **search bar with autocomplete** (min 2 chars, 300ms debounce)
-
-### ⚠️ ALWAYS Build These (Even If Currently Disabled)
-
-Some features may not be configured yet, but the store owner can enable them at any time. **Always create the UI** — SDK methods return empty/null when not configured:
-
-- **Email Verification** → /verify-email page. \`requiresVerification\` is checked in login/register flows.
-- **OAuth Buttons** → Social login buttons + /auth/callback. \`getAvailableOAuthProviders()\` returns \`[]\` when none configured.
-- **Discount Banners** → \`getDiscountBanners()\` returns \`[]\` — component renders nothing.
-- **Product Discount Badges** → \`getProductDiscountBadge(id)\` returns \`null\` — renders nothing.
-- **Cart Nudges** → \`cart.nudges\` is \`[]\` — renders nothing.
-- **Coupon Input** → Always show in cart. Works even with no coupons configured.
-
-### Design Guidelines
-
-1. **Mobile-First** — design for mobile first, then scale up
-2. **Performance** — optimize images, use lazy loading
-3. **Accessibility** — follow WCAG guidelines
-4. **SEO** — proper meta tags and structured data
-5. **Currency** — display prices in ${currency} using \`formatPrice()\` with \`storeInfo.currency\``;
-}
-
-// ---------------------------------------------------------------------------
-// 15. Admin API
+// 14. Admin API
 // ---------------------------------------------------------------------------
 export function getAdminApiSection(): string {
   return `## Admin API (v0.19.0+)
@@ -1508,167 +1469,6 @@ const admin = new BrainerceClient({ apiKey: 'brainerce_...' });
 // Conflicts: getSyncConflicts(), resolveSyncConflict()
 // OAuth: getOAuthProviders(), configureOAuthProvider()
 \`\`\``;
-}
-
-// ---------------------------------------------------------------------------
-// Compose the full prompt
-// ---------------------------------------------------------------------------
-export interface BuildFullStorePromptOptions {
-  connectionId: string;
-  storeName: string;
-  currency: string;
-  storeType: string;
-  storeStyle?: string;
-  specialFeatures?: string;
-}
-
-export function buildFullStorePrompt(options: BuildFullStorePromptOptions): string {
-  const { connectionId, storeName, currency, storeType, storeStyle, specialFeatures } = options;
-
-  const styleDesc = storeStyle ? ` with a ${storeStyle} aesthetic` : '';
-  const featuresDesc = specialFeatures ? `\n\nSpecial requirements: ${specialFeatures}` : '';
-
-  return `# Build an E-Commerce Store: ${storeName}
-
-## Store Type
-${storeType}${styleDesc}${featuresDesc}
-
-## Vibe-Coded Connection
-- **Connection ID:** ${connectionId}
-- **Currency:** ${currency}
-
----
-
-${getCriticalRulesSection()}
-
----
-
-${getTypeQuickReference()}
-
----
-
-${getSdkSetupSection(connectionId)}
-
----
-
-${getCheckoutFlowSection(currency)}
-
----
-
-${getCheckoutCustomFieldsSection()}
-
----
-
-${getPaymentProvidersSection()}
-
----
-
-${getProductsSection(currency)}
-
----
-
-${getCartSection(currency)}
-
----
-
-${getDiscountsSection()}
-
----
-
-${getRecommendationsSection()}
-
----
-
-${getInventorySection()}
-
----
-
-${getTaxDisplaySection(currency)}
-
----
-
-${getCustomerAuthSection()}
-
----
-
-${getOrderConfirmationSection()}
-
----
-
-${getRequiredPagesSection(currency)}
-
----
-
-${getAdminApiSection()}
-
----
-
-Start building with the SDK!`;
-}
-
-/**
- * Slim MCP prompt — gives the AI just enough context to build the store,
- * then instructs it to fetch details on-demand via MCP tools.
- */
-export function buildMcpStorePrompt(options: BuildFullStorePromptOptions): string {
-  const { connectionId, storeName, currency, storeType, storeStyle } = options;
-  const styleDesc = storeStyle ? ` with a ${storeStyle} aesthetic` : '';
-
-  return `# Build a Brainerce E-Commerce Store
-
-## Task
-Build a **${storeType}** called **${storeName}**${styleDesc}.
-Use the Brainerce SDK (\`npm install brainerce\`) to fetch all data — never hardcode products.
-
-## Connection
-- **Connection ID:** \`${connectionId}\`
-- **Currency:** ${currency}
-
-${getCriticalRulesSection()}
-
-${getTypeQuickReference()}
-
-## Required Pages (ALL 13 — You MUST build every single one!)
-1. \`/\` — Home (hero, featured products, categories)
-2. \`/products\` — Product list with infinite scroll
-3. \`/products/[slug]\` — Product detail (images, variants, add to cart, recommendations)
-4. \`/cart\` — Cart with checkboxes, quantities, coupon input
-5. \`/checkout\` — Customer info → Shipping → Payment
-6. \`/order-confirmation\` — MUST call \`waitForOrder()\` + \`handlePaymentSuccess()\`
-7. \`/login\` — Email/password + social login
-8. \`/register\` — Registration + social signup
-9. \`/verify-email\` — 6-digit code verification (always build, even if disabled)
-10. \`/forgot-password\` — Email input → calls \`requestPasswordReset()\` (always build)
-11. \`/reset-password\` — New password form with token from URL (always build)
-12. \`/auth/callback\` — OAuth redirect handler
-13. \`/account\` — Profile + order history (protected)
-14. Header — Logo, nav, cart count, search bar with autocomplete
-
-⚠️ **DO NOT STOP until ALL 13 pages + header are implemented. A store with missing pages is broken.**
-
-## How to Build (Use MCP Tools!)
-Build ALL pages in this order. **Do NOT stop or pause between steps — build them all in one session.**
-For each page, call the MCP tools to get the code and docs you need:
-
-1. **SDK Setup** — \`get-code-example\` → \`sdk-setup\`, then \`store-provider\`
-2. **Layout** — \`get-code-example\` → \`layout\`
-3. **Header** — \`get-code-example\` → \`header\`
-4. **Home** — \`get-code-example\` → \`home-page\`
-5. **Products** — \`get-code-example\` → \`product-listing\`, then \`product-detail\`
-6. **Cart** — \`get-code-example\` → \`cart-page\`, then \`coupon-input\`
-7. **Checkout** — \`get-code-example\` → \`checkout-page\` | \`get-sdk-docs\` → topic: \`checkout\`
-8. **Payment** — \`get-code-example\` → \`stripe-payment\` / \`grow-payment\` / \`paypal-payment\`
-9. **Order Confirmation** — \`get-code-example\` → \`order-confirmation\`
-10. **Auth** — \`get-code-example\` → \`login-page\`, \`register-page\`, \`verify-email\`, \`oauth-callback\`, \`forgot-password\`, \`reset-password\`
-11. **Account** — \`get-code-example\` → \`account-page\`
-
-**Additional tools:**
-- \`get-sdk-docs\` — Detailed API docs per topic (setup, products, cart, checkout, payment, auth, inventory, discounts, tax, etc.)
-- \`get-type-definitions\` — Full TypeScript type definitions for any SDK type
-- \`get-required-pages\` — Complete pages checklist with design guidelines
-- \`get-store-info\` — Fetch live store data (name, currency, product count)
-
-**⚠️ IMPORTANT: Build ALL 11 steps without stopping. Start with step 1 now — call \`get-code-example\` with useCase \`sdk-setup\`, then continue to step 2, 3, 4… until ALL pages are done.**`;
 }
 
 /**
@@ -1710,12 +1510,75 @@ export function getSectionByTopic(topic: string, connectionId?: string, currency
     case 'admin':
       return getAdminApiSection();
     case 'all':
-      return buildFullStorePrompt({
-        connectionId: cid,
-        storeName: 'My Store',
-        currency: cur,
-        storeType: 'E-commerce store',
-      });
+      return [
+        '# Brainerce SDK — full topic dump',
+        '',
+        'The `all` topic concatenates every available section. For a more structured start, call these knowledge tools instead:',
+        '- `get-store-capabilities` with your connectionId',
+        '- `get-critical-rules`',
+        '- `get-required-features` with your connectionId',
+        "- `get-business-flows` with `'all'`",
+        '',
+        '---',
+        '',
+        getCriticalRulesSection(),
+        '',
+        '---',
+        '',
+        getTypeQuickReference(),
+        '',
+        '---',
+        '',
+        getSdkSetupSection(cid),
+        '',
+        '---',
+        '',
+        getProductsSection(cur),
+        '',
+        '---',
+        '',
+        getCartSection(cur),
+        '',
+        '---',
+        '',
+        getCheckoutFlowSection(cur),
+        '',
+        '---',
+        '',
+        getCheckoutCustomFieldsSection(),
+        '',
+        '---',
+        '',
+        getPaymentProvidersSection(),
+        '',
+        '---',
+        '',
+        getOrderConfirmationSection(),
+        '',
+        '---',
+        '',
+        getCustomerAuthSection(),
+        '',
+        '---',
+        '',
+        getInventorySection(),
+        '',
+        '---',
+        '',
+        getDiscountsSection(),
+        '',
+        '---',
+        '',
+        getRecommendationsSection(),
+        '',
+        '---',
+        '',
+        getTaxDisplaySection(cur),
+        '',
+        '---',
+        '',
+        getAdminApiSection(),
+      ].join('\n');
     default:
       return `Unknown topic: "${topic}". Available topics: setup, products, cart, checkout, checkout-custom-fields, payment, auth, order-confirmation, inventory, discounts, recommendations, tax, critical-rules, type-reference, admin, all`;
   }
