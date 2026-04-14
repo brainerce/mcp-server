@@ -3,7 +3,7 @@ import { z } from 'zod';
 export const CREATE_STORE_NAME = 'create-store';
 
 export const CREATE_STORE_DESCRIPTION =
-  'Generate a personalized prompt for building a complete Brainerce e-commerce store. Instructs the AI to call build-store for all templates and validate-store when done.';
+  'Generate a framework-agnostic brief for building a Brainerce-powered store. Instructs the AI to call knowledge tools (capabilities, rules, flows, features) and build in whatever framework fits — the server does not provide boilerplate.';
 
 export const CREATE_STORE_SCHEMA = {
   connectionId: z.string().describe('Vibe-coded connection ID (starts with vc_)'),
@@ -19,7 +19,7 @@ export const CREATE_STORE_SCHEMA = {
   storeStyle: z
     .string()
     .optional()
-    .describe('Design style (e.g., "minimalist", "luxury", "playful", "dark mode")'),
+    .describe('Design style hint (e.g., "minimalist", "luxury", "playful", "dark mode")'),
 };
 
 export function handleCreateStore(args: {
@@ -29,53 +29,36 @@ export function handleCreateStore(args: {
   currency?: string;
   storeStyle?: string;
 }) {
-  const styleDesc = args.storeStyle ? ` with a ${args.storeStyle} design style` : '';
+  const styleHint = args.storeStyle
+    ? `"${args.storeStyle}"`
+    : '(use your best judgment for the store type)';
 
-  const prompt = `# Build a Brainerce E-Commerce Store
+  const prompt = `# Build a Brainerce-powered ${args.storeType}: ${args.storeName}
 
-## Task
-Build a complete **${args.storeType}** called **${args.storeName}**${styleDesc}.
-Connection ID: \`${args.connectionId}\` | Currency: ${args.currency || 'USD'}
+You are building an e-commerce experience in whatever framework fits this project. The brainerce MCP server gives you the domain knowledge you need — SDK reference, data types, business flows, critical rules, and the live store's capabilities. It does NOT give you framework code, and does NOT require a specific file layout.
 
-## Step 1: Get Everything You Need (ONE call)
-Call the \`build-store\` tool with:
-- connectionId: "${args.connectionId}"
-- storeName: "${args.storeName}"
-- storeType: "${args.storeType}"
-- currency: "${args.currency || 'USD'}"${args.storeStyle ? `\n- storeStyle: "${args.storeStyle}"` : ''}
+Connection ID: \`${args.connectionId}\`
+Currency: ${args.currency || 'USD'}
+Style hint: ${styleHint}
 
-This returns ALL the code templates, critical rules, type reference, and component code you need.
+## Step 1 — Learn the store
+Call \`get-store-capabilities\` with connectionId \`${args.connectionId}\`. This tells you what payment providers, OAuth providers, discount rules, and i18n settings are live. You'll build conditional features based on what comes back.
 
-## Step 2: Build ALL 13 Pages + Header
-Using the templates from build-store, create every page listed. Customize the design and styling to match the store type, but keep the SDK integration logic exactly as shown.
+## Step 2 — Absorb the rules and flows
+Call \`get-critical-rules\` (read all topics) and \`get-business-flows\` with \`'all'\`. These are the non-negotiable invariants for any Brainerce store in any framework — violating them causes production incidents.
 
-DO NOT STOP until all 13 pages + header are implemented:
-1. \`/\` — Home
-2. \`/products\` — Product listing
-3. \`/products/[slug]\` — Product detail
-4. \`/cart\` — Cart
-5. \`/checkout\` — Checkout
-6. \`/order-confirmation\` — Order confirmation
-7. \`/login\` — Login
-8. \`/register\` — Register
-9. \`/verify-email\` — Email verification
-10. \`/forgot-password\` — Forgot password
-11. \`/reset-password\` — Reset password
-12. \`/auth/callback\` — OAuth callback
-13. \`/account\` — Account dashboard
-14. Header component with cart count + search
+## Step 3 — Get the feature checklist
+Call \`get-required-features\` with connectionId \`${args.connectionId}\`. Every feature marked mandatory must be reachable in the finished experience, even if its underlying capability is currently disabled in the store (features auto-hide when not configured; store owners can enable them later).
 
-## Multi-Language
-If the store has multi-language enabled (check build-store output), implement:
-- Locale-prefixed routes: /[locale]/products instead of /products
-- Call client.setLocale(locale) based on URL prefix
-- Language switcher in header
-- dir="rtl" on <html> for RTL locales (he, ar)
+## Step 4 — Build
+Build the experience in your framework of choice. Call \`get-sdk-docs\` for topic-level references as you implement each flow. Use \`get-code-example\` for runnable snippets when you hit specifics (variant selector logic, checkout step state machine, reservation countdown, etc.). Use \`get-type-definitions\` when you need the exact TypeScript shapes.
 
-## Step 3: Validate
-After building all pages, call \`validate-store\` with the list of files you created to verify nothing is missing.
+Customize the design and copy to match **${args.storeType}**${args.storeStyle ? ` with a ${args.storeStyle} aesthetic` : ''}. Do not customize the SDK calls, business flows, or auth sequences — those are load-bearing.
 
-**Start now — call \`build-store\` to get all the templates.**`;
+## Step 5 — Self-verify
+Before reporting done, re-read the feature checklist from Step 3 and confirm every mandatory item is reachable in your build. If anything is missing, go build it.
+
+Do not assume a page structure. Do not assume Next.js or any other framework. Use what fits the project you're in. Start with Step 1.`;
 
   return {
     messages: [

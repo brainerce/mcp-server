@@ -1,7 +1,7 @@
 {
   "name": "@brainerce/mcp-server",
-  "version": "2.9.0",
-  "description": "MCP server for AI-powered Brainerce store building. Provides SDK docs, types, and code examples to AI tools like Lovable, Cursor, and Claude Code.",
+  "version": "3.0.0",
+  "description": "Framework-agnostic domain knowledge API for Brainerce. Provides SDK docs, types, business flows, critical rules, and store capabilities to AI tools like Lovable, Cursor, Bolt, v0, and Claude Code. Does NOT provide framework-specific boilerplate — clients build in whatever framework fits.",
   "bin": {
     "brainerce-mcp": "dist/bin/stdio.js"
   },
@@ -20,8 +20,7 @@
     "README.md"
   ],
   "scripts": {
-    "prebuild": "node scripts/embed-templates.mjs",
-    "build": "node scripts/embed-templates.mjs && tsup",
+    "build": "tsup",
     "dev": "tsup --watch",
     "start:stdio": "node dist/bin/stdio.js",
     "start:http": "node dist/bin/http.js",

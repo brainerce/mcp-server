@@ -1,85 +1,397 @@
 import { z } from 'zod';
-import { getTemplateCode } from '../content/code-examples.js';
-import { getSectionByTopic } from '../content/sections.js';
 
 export const GET_CODE_EXAMPLE_NAME = 'get-code-example';
 
 export const GET_CODE_EXAMPLE_DESCRIPTION =
-  'Get production-ready working code for a specific use case. Returns ACTUAL template files from a working Brainerce store — use as-is, only customize the design/styling. The SDK integration logic is already correct.';
+  'Get a short, focused TypeScript snippet for a specific Brainerce SDK operation. Framework-neutral — no Next.js file paths, no Tailwind, no framework-specific imports. Use this when you need the exact shape of a tricky SDK call (payment confirmation, reservation countdown, OAuth redirect, variant selection, etc.). For full SDK reference by topic, use get-sdk-docs instead.';
 
 export const GET_CODE_EXAMPLE_SCHEMA = {
-  useCase: z
+  operation: z
     .enum([
-      'sdk-setup',
-      'store-provider',
-      'product-listing',
-      'product-detail',
-      'cart-page',
-      'checkout-page',
-      'order-confirmation',
-      'login-page',
-      'register-page',
-      'verify-email',
-      'forgot-password',
-      'reset-password',
-      'oauth-callback',
-      'account-page',
-      'header',
-      'home-page',
-      'layout',
-      'stripe-payment',
-      'grow-payment',
-      'paypal-payment',
-      'coupon-input',
+      'sdk-init',
+      'cart-read-and-mutate',
+      'variant-selection',
+      'checkout-address-and-shipping',
+      'checkout-payment-providers',
+      'checkout-stripe-confirm',
+      'checkout-paypal-confirm',
+      'checkout-sandbox-confirm',
+      'order-confirmation-poll',
+      'register-and-verify',
+      'login-with-verification-branch',
+      'password-forgot',
+      'password-reset-read-token',
+      'oauth-redirect-and-callback',
+      'coupon-apply-and-remove',
       'reservation-countdown',
-      'stock-badge',
-      'discount-badge',
+      'search-autocomplete-debounce',
+      'i18n-set-locale',
     ])
-    .describe('The use case to get working code for. Returns complete, production-ready files.'),
+    .describe('The SDK operation to get a snippet for.'),
 };
 
-export async function handleGetCodeExample(args: { useCase: string }) {
-  const content = getTemplateCode(args.useCase);
+const SNIPPETS: Record<string, string> = {
+  'sdk-init': `// SDK client initialization. Do this once per app, export a singleton.
+import { BrainerceClient } from 'brainerce';
 
-  // All templates are embedded — this should always succeed
-  if (!content.includes('Template files not found')) {
+export const client = new BrainerceClient({
+  connectionId: process.env.BRAINERCE_CONNECTION_ID!, // vc_*
+});
+
+// If the store has i18n enabled, set the locale at app start based on
+// the user's URL or preference:
+// client.setLocale(locale);`,
+
+  'cart-read-and-mutate': `// Read the cart, then mutate it. The SDK handles ID persistence between
+// reloads — you do NOT need to write cart-to-localStorage code yourself.
+import { client } from './brainerce';
+import { getCartTotals, getCartItemName, getCartItemImage } from 'brainerce';
+
+// Read
+const cart = await client.getCart();
+
+// Totals — NEVER read cart.total directly
+const totals = getCartTotals(cart);
+// totals = { subtotal, tax, shipping, discount, total }
+
+// Add an item
+const updated = await client.addToCart({
+  productId,
+  variantId, // optional for SIMPLE products
+  quantity: 1,
+});
+
+// Update quantity
+await client.updateCartItem(itemId, { quantity: 2 });
+
+// Remove
+await client.removeCartItem(itemId);
+
+// Display each item — cart items are NESTED, use helpers
+for (const item of cart.items) {
+  const name = getCartItemName(item); // or item.product.name
+  const image = getCartItemImage(item);
+  const unitPrice = parseFloat(item.unitPrice); // prices are strings!
+}`,
+
+  'variant-selection': `// Variant selection with live stock + price updates.
+import { getVariantPrice, getStockStatus, getVariantOptions } from 'brainerce';
+import type { Product, ProductVariant } from 'brainerce';
+
+function selectVariant(product: Product, selections: Record<string, string>) {
+  // selections = { Size: 'M', Color: 'Red' }
+  const variant = product.variants.find((v) =>
+    v.options.every((o) => selections[o.name] === o.value)
+  );
+  if (!variant) return null;
+
+  const price = getVariantPrice(product, variant); // handles compare-at, currency
+  const stock = getStockStatus(variant); // 'IN_STOCK' | 'LOW_STOCK' | 'OUT_OF_STOCK'
+  const canPurchase = stock !== 'OUT_OF_STOCK';
+
+  // Switch the main product image to the variant's image if it has one
+  const image = variant.image ?? product.images[0];
+
+  return { variant, price, stock, canPurchase, image };
+}
+
+// Build the option picker from getVariantOptions(product) — returns
+// [{ name: 'Size', values: ['S','M','L'] }, ...]`,
+
+  'checkout-address-and-shipping': `// Step 1-3 of the checkout flow. Never reorder or skip.
+import { client } from './brainerce';
+
+// 1. Submit the address + email. Email is REQUIRED on the DTO.
+const { shippingRates } = await client.setShippingAddress(checkoutId, {
+  email,
+  firstName,
+  lastName,
+  line1,
+  line2,
+  city,
+  region,
+  postalCode,
+  country,
+});
+
+// 2. Let the customer pick one of the returned rates.
+const chosen = shippingRates[0]; // user selection
+await client.setShippingMethod(checkoutId, chosen.id);
+
+// 3. Re-fetch the checkout to get updated totals (tax may change after address).
+const checkout = await client.getCheckout(checkoutId);
+// Display checkout.lineItems, checkout.shippingAmount, checkout.taxAmount,
+// checkout.totalAmount — NOT cart.items / cart.total.`,
+
+  'checkout-payment-providers': `// Fetch configured payment providers for this checkout.
+import { client } from './brainerce';
+
+const providers = await client.getPaymentProviders(checkoutId);
+// providers = [{ provider, name, renderType, config }, ...]
+// renderType tells you how to render:
+//   'stripe-elements' — render Stripe Elements form and call stripe.confirmCardPayment
+//   'redirect'         — render a button that navigates to provider.authorizationUrl
+//   'paypal'           — render PayPal SDK button
+//   'sandbox'          — render a "complete test order" button (no real charge)
+
+// Pick the first configured provider by default (or let the user pick if
+// multiple are configured).
+const active = providers[0];
+
+// If providers is empty, NO payment provider is configured and customers
+// cannot pay. Display a clear error — do not try to fake a checkout.
+if (providers.length === 0) {
+  throw new Error('No payment provider configured for this store');
+}`,
+
+  'checkout-stripe-confirm': `// Stripe confirm flow. Requires @stripe/stripe-js and @stripe/react-stripe-js
+// (or the vanilla Stripe.js browser SDK).
+import { loadStripe } from '@stripe/stripe-js';
+import { client } from './brainerce';
+
+const stripe = await loadStripe(stripePublicKey);
+if (!stripe) throw new Error('Stripe failed to load');
+
+// The SDK returns a clientSecret via the provider's config after setPaymentMethod.
+const { clientSecret } = await client.setPaymentMethod(checkoutId, {
+  providerId: stripeProvider.id,
+});
+
+// Use Stripe Elements to collect the card, then confirm:
+const result = await stripe.confirmCardPayment(clientSecret, {
+  payment_method: { card: cardElement },
+});
+
+if (result.error) {
+  // Show result.error.message to the user
+  return;
+}
+
+// Success — redirect to your confirmation page with checkoutId in the URL.
+// The confirmation page runs handlePaymentSuccess + waitForOrder.
+window.location.assign(\`/order-confirmation?checkoutId=\${checkoutId}\`);`,
+
+  'checkout-paypal-confirm': `// PayPal confirm flow. Use the PayPal JS SDK (render a PayPal button component).
+import { client } from './brainerce';
+
+// When the PayPal button's onApprove fires with the PayPal order ID:
+async function onPayPalApprove(paypalOrderId: string) {
+  await client.setPaymentMethod(checkoutId, {
+    providerId: paypalProvider.id,
+    providerData: { paypalOrderId },
+  });
+
+  // PayPal confirmation — the SDK captures the order server-side.
+  // After this resolves, redirect to confirmation.
+  window.location.assign(\`/order-confirmation?checkoutId=\${checkoutId}\`);
+}`,
+
+  'checkout-sandbox-confirm': `// Sandbox payment — store has sandboxPaymentsEnabled=true. No real charge.
+import { client } from './brainerce';
+
+// The sandbox provider renderType is 'sandbox'. Render a "Complete Test Order"
+// button. On click:
+async function completeSandboxCheckout() {
+  const order = await client.completeGuestCheckout(checkoutId);
+  // Redirect to confirmation. waitForOrder will return this order immediately.
+  window.location.assign(\`/order-confirmation?checkoutId=\${checkoutId}\`);
+}`,
+
+  'order-confirmation-poll': `// Order confirmation page. Runs on every landing, regardless of provider.
+import { client } from './brainerce';
+
+async function confirmOrder(checkoutId: string) {
+  // 1. MANDATORY: clear the cart. Without this the cart still has the
+  //    purchased items on the next visit.
+  await client.handlePaymentSuccess(checkoutId);
+
+  // 2. MANDATORY: wait for the order record. The payment webhook may fire
+  //    after the user lands here. waitForOrder polls until the order exists
+  //    or times out.
+  try {
+    const order = await client.waitForOrder(checkoutId);
+    return { status: 'ready', order };
+  } catch {
+    // Timed out. Tell the user the order is still processing.
+    return { status: 'pending' };
+  }
+}
+
+// Render a loading state while this promise runs.`,
+
+  'register-and-verify': `// Registration + email verification branch.
+import { client } from './brainerce';
+
+async function registerAndMaybeVerify(input: {
+  email: string;
+  password: string;
+  firstName: string;
+  lastName: string;
+}) {
+  const result = await client.register(input);
+  if (result.requiresVerification) {
+    // Route the user to your verify-email UI. Do NOT treat them as logged in.
+    return { state: 'needs-verification' as const };
+  }
+  // Logged in — persist the session via your BFF.
+  return { state: 'logged-in' as const, token: result.token };
+}
+
+async function verifyEmail(code: string) {
+  await client.verifyEmail(code);
+  // Now logged in. Persist session, redirect to account.
+}
+
+async function resendCode() {
+  await client.resendVerificationEmail();
+}`,
+
+  'login-with-verification-branch': `// Login with verification branching.
+import { client } from './brainerce';
+
+async function login(email: string, password: string) {
+  const result = await client.login({ email, password });
+  if (result.requiresVerification) {
+    return { state: 'needs-verification' as const };
+  }
+  return { state: 'logged-in' as const, token: result.token };
+}`,
+
+  'password-forgot': `// Forgot password. Always shows a generic success message to avoid
+// account enumeration.
+import { client } from './brainerce';
+
+async function submitForgot(email: string) {
+  await client.forgotPassword(email);
+  // ALWAYS render the same message regardless of whether the account exists:
+  // "If that email is registered, you'll receive a reset link."
+}`,
+
+  'password-reset-read-token': `// Reset password. The user arrives from an email link with ?token=XYZ.
+import { client } from './brainerce';
+
+async function submitReset(token: string, newPassword: string) {
+  // Enforce strong password: 8+ chars, upper, lower, number, special.
+  try {
+    await client.resetPassword(token, newPassword);
+    // Success — redirect to login with a "password updated" flash.
+  } catch (err) {
+    // Expired or invalid token. Show the error and a link back to
+    // forgot-password so the user can request a fresh link.
+    throw err;
+  }
+}
+
+// Read the token from the URL query string at page load.
+// Framework-neutral: new URL(window.location.href).searchParams.get('token')`,
+
+  'oauth-redirect-and-callback': `// OAuth sign-in. Redirect flow, NOT popup.
+import { client } from './brainerce';
+
+// On your login / register UI:
+const providers = await client.getAvailableOAuthProviders();
+// Render one button per provider. On click, redirect the browser:
+for (const p of providers) {
+  // button.onclick = () => window.location.assign(p.authorizationUrl)
+}
+
+// On your OAuth callback route (SERVER-SIDE / BFF):
+// 1. Read token + oauth_success (or oauth_error) from query params.
+// 2. If oauth_error: redirect to login with the error message.
+// 3. If oauth_success: exchange the token for a session cookie (your BFF),
+//    then redirect the browser to /account or wherever.
+// Do NOT allow the token to land in browser history as a query param.`,
+
+  'coupon-apply-and-remove': `// Coupon input. Build the UI even if no coupons exist today — it auto-hides.
+import { client } from './brainerce';
+
+async function applyCoupon(code: string) {
+  try {
+    const cart = await client.applyCoupon(code);
+    return { ok: true, cart };
+  } catch (err) {
+    // Invalid / expired / minimum not met. Surface the specific error.
+    return { ok: false, error: (err as Error).message };
+  }
+}
+
+async function removeCoupon() {
+  const cart = await client.removeCoupon();
+  return cart;
+}`,
+
+  'reservation-countdown': `// Reservation countdown. Use the SDK's expiry timestamp — do NOT invent
+// your own timer state.
+import { client } from './brainerce';
+
+function getRemainingMs(cart: { reservationExpiresAt?: string | null }): number {
+  if (!cart.reservationExpiresAt) return 0;
+  const expiry = new Date(cart.reservationExpiresAt).getTime();
+  return Math.max(0, expiry - Date.now());
+}
+
+// Update once per second in your UI layer:
+// setInterval(() => { setRemainingMs(getRemainingMs(cart)); }, 1000)
+
+// On expiry (remainingMs === 0), refresh the cart to see which items are
+// still available:
+async function onExpiry() {
+  const fresh = await client.getCart();
+  // Items that lost their reservation are flagged by the server. Render
+  // them with an "out of stock" state and disable proceed-to-checkout until
+  // they are removed.
+}`,
+
+  'search-autocomplete-debounce': `// Search autocomplete with a 2-character minimum and 300ms debounce.
+import { client } from './brainerce';
+
+let searchTimer: ReturnType<typeof setTimeout> | undefined;
+
+function onSearchChange(query: string, onResults: (items: unknown[]) => void) {
+  if (searchTimer) clearTimeout(searchTimer);
+  if (query.trim().length < 2) {
+    onResults([]);
+    return;
+  }
+  searchTimer = setTimeout(async () => {
+    const results = await client.searchProducts(query);
+    onResults(results);
+  }, 300);
+}`,
+
+  'i18n-set-locale': `// i18n — only if get-store-capabilities reports i18n.enabled.
+import { client } from './brainerce';
+
+// At app init, pick the locale from the URL, user preference, or browser.
+const locale = 'he'; // e.g., from the /[locale] route segment
+client.setLocale(locale);
+
+// All subsequent getProducts / getCategories / getBrands calls return
+// localized content automatically.
+
+// For RTL locales (he, ar), set the document direction.
+// Framework-neutral: document.documentElement.setAttribute('dir', 'rtl');`,
+};
+
+export async function handleGetCodeExample(args: { operation: string }) {
+  const snippet = SNIPPETS[args.operation];
+  if (!snippet) {
     return {
-      content: [{ type: 'text' as const, text: content }],
+      content: [
+        {
+          type: 'text' as const,
+          text: `Unknown operation: "${args.operation}". Available: ${Object.keys(SNIPPETS).join(', ')}`,
+        },
+      ],
     };
   }
 
-  // Fallback to docs if a use case has no embedded templates
-  const topic = TOPIC_MAP[args.useCase] || 'setup';
-  const fallback = getSectionByTopic(topic);
-
   return {
-    content: [{ type: 'text' as const, text: `# Documentation: ${args.useCase}\n\n${fallback}` }],
+    content: [
+      {
+        type: 'text' as const,
+        text: `# ${args.operation}\n\nFramework-neutral snippet for the Brainerce SDK. Adapt to your framework of choice.\n\n\`\`\`typescript\n${snippet}\n\`\`\``,
+      },
+    ],
   };
 }
-
-const TOPIC_MAP: Record<string, string> = {
-  'sdk-setup': 'setup',
-  'store-provider': 'setup',
-  'product-listing': 'products',
-  'product-detail': 'products',
-  'cart-page': 'cart',
-  'checkout-page': 'checkout',
-  'order-confirmation': 'order-confirmation',
-  'login-page': 'auth',
-  'register-page': 'auth',
-  'verify-email': 'auth',
-  'forgot-password': 'auth',
-  'reset-password': 'auth',
-  'oauth-callback': 'auth',
-  'account-page': 'auth',
-  header: 'products',
-  'home-page': 'products',
-  layout: 'setup',
-  'stripe-payment': 'payment',
-  'grow-payment': 'payment',
-  'paypal-payment': 'payment',
-  'coupon-input': 'cart',
-  'reservation-countdown': 'inventory',
-  'stock-badge': 'inventory',
-  'discount-badge': 'discounts',
-};

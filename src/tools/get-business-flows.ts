@@ -1,0 +1,203 @@
+import { z } from 'zod';
+
+export const GET_BUSINESS_FLOWS_NAME = 'get-business-flows';
+
+export const GET_BUSINESS_FLOWS_DESCRIPTION =
+  'Get the non-negotiable business flows for a Brainerce store. Returns ordered SDK call sequences for checkout, auth, password reset, OAuth, order confirmation, cart persistence, and inventory reservation. Framework-neutral — no file paths, no framework-specific code. Call this before implementing any of these flows.';
+
+export const GET_BUSINESS_FLOWS_SCHEMA = {
+  flow: z
+    .enum([
+      'checkout',
+      'auth-register',
+      'auth-login',
+      'password-reset',
+      'oauth',
+      'order-confirmation',
+      'cart-persistence',
+      'inventory-reservation',
+      'all',
+    ])
+    .describe('Which flow to retrieve. Use "all" to get every flow.'),
+};
+
+const FLOWS: Record<string, { title: string; body: string }> = {
+  checkout: {
+    title: 'Checkout',
+    body: `The checkout sequence is strict. Skipping or reordering any step produces broken orders.
+
+1. **Collect address + email.** Build a form that captures customer email, billing address, shipping address (with \`line1\`, \`line2\`, \`city\`, \`region\`, \`postalCode\`, \`country\`). \`email\` is REQUIRED on \`SetShippingAddressDto\`.
+2. **Submit the address to get shipping rates.**
+   \`\`\`ts
+   const { shippingRates } = await client.setShippingAddress(checkoutId, {
+     email,
+     firstName,
+     lastName,
+     line1, line2, city, region, postalCode, country,
+   });
+   \`\`\`
+   The response includes the available shipping rates for that address + the store's zones.
+3. **Let the customer pick a rate**, then persist the selection:
+   \`\`\`ts
+   await client.setShippingMethod(checkoutId, rateId);
+   \`\`\`
+4. **Fetch payment providers for this checkout:**
+   \`\`\`ts
+   const providers = await client.getPaymentProviders(checkoutId);
+   \`\`\`
+   The response tells you which providers are configured (Stripe, Grow, PayPal, Sandbox) and how to render each. Each provider has a \`renderType\` telling you whether to show a Stripe Elements form, a redirect button, a PayPal button, or a sandbox "complete test order" button.
+5. **Confirm payment using the provider's recommended flow.** For Stripe: Stripe Elements → \`stripe.confirmCardPayment\` using the clientSecret returned by the SDK. For sandbox payments: call \`completeGuestCheckout(checkoutId)\` directly. For PayPal/Grow: follow the redirect and handle the return on your confirmation page.
+6. **On the confirmation page, ALWAYS call both:**
+   \`\`\`ts
+   await client.handlePaymentSuccess(checkoutId);  // clears the cart
+   const order = await client.waitForOrder(checkoutId);  // polls until the order exists
+   \`\`\`
+7. **Display \`checkout.lineItems\`, not \`cart.items\`, on the summary.** Cart totals and checkout totals diverge (tax, shipping, discounts). Use \`checkout.lineItems\`, \`checkout.shippingAmount\`, \`checkout.taxAmount\`, \`checkout.totalAmount\`.
+
+Never bypass these steps. Never call \`submitGuestOrder\` / \`createOrder\` — those produce unpaid orders.`,
+  },
+  'auth-register': {
+    title: 'Registration',
+    body: `1. **Collect** email, password, first name, last name. Enforce strong passwords client-side: 8+ chars, upper, lower, number, special.
+2. **Call register:**
+   \`\`\`ts
+   const result = await client.register({ email, password, firstName, lastName });
+   \`\`\`
+3. **Branch on \`result.requiresVerification\`:**
+   - If \`true\`: route the user to your verify-email UI. Do NOT treat them as logged in yet.
+   - If \`false\`: the user is logged in. Store the token via your BFF session and route to the account area.
+4. **On the verify-email step:** collect a 6-digit code and call \`client.verifyEmail(code)\`. Offer a "resend code" button wired to \`client.resendVerificationEmail()\`.
+5. **After verifyEmail resolves:** the user is now logged in. Persist the session via your BFF and route to the account area.
+
+Build the verify-email step EVEN IF the store currently has verification disabled. It auto-hides; store owners enable it later.`,
+  },
+  'auth-login': {
+    title: 'Login',
+    body: `1. **Collect** email + password.
+2. **Call login:**
+   \`\`\`ts
+   const result = await client.login({ email, password });
+   \`\`\`
+3. **Branch on \`result.requiresVerification\`:**
+   - If \`true\`: route to verify-email. The user must complete verification before accessing account features.
+   - If \`false\`: persist the session via your BFF and route to the previous page (or account area).
+4. **Offer OAuth buttons** from \`client.getAvailableOAuthProviders()\`. Render a placeholder region even when no providers are returned — the region auto-hides today and shows buttons the moment a provider is enabled in the dashboard.
+5. **On error**, render the specific message (invalid credentials, rate limited, account disabled) — never swallow.`,
+  },
+  'password-reset': {
+    title: 'Password reset',
+    body: `Two separate steps — the user navigates out via email between them.
+
+**Forgot password step:**
+1. Collect the user's email.
+2. \`await client.forgotPassword(email)\`.
+3. ALWAYS show a generic success message ("If that email exists, you'll receive a reset link"), regardless of whether the account exists. Leaking existence is an account enumeration vulnerability.
+
+**Reset password step (user arrives here from the email link):**
+1. Read the \`token\` query parameter from the URL.
+2. If the token is missing, show an error and a link back to forgot-password.
+3. Collect a new password + confirmation. Enforce the same strength rules as registration.
+4. \`await client.resetPassword(token, newPassword)\`.
+5. On success: route to login with a "password updated" message.
+6. On expired/invalid token: show the specific error and a link back to forgot-password.
+
+Build both steps EVEN IF the store has no email provider configured today — they auto-hide and must exist.`,
+  },
+  oauth: {
+    title: 'OAuth sign-in',
+    body: `1. **Render available providers:**
+   \`\`\`ts
+   const providers = await client.getAvailableOAuthProviders();
+   \`\`\`
+   Each provider has \`{ provider: 'GOOGLE' | 'FACEBOOK' | 'GITHUB', authorizationUrl }\`.
+2. **Build a button for each** that redirects the browser to \`authorizationUrl\`. Do NOT open a popup; the full-page redirect is required.
+3. **On the provider's side** the user authenticates, and the provider redirects back to your OAuth callback URL with \`token\` + \`oauth_success\` (or \`oauth_error\`) query params.
+4. **The callback handler MUST run server-side (BFF).** Extract the token from the query params, exchange it for a session cookie via your BFF, then redirect the browser to the account area. Never let the token land in browser history as a query param or localStorage.
+5. **On \`oauth_error\`:** redirect to login with an error message.
+
+Build the OAuth button region AND the callback handler even when no providers are configured. They auto-hide.`,
+  },
+  'order-confirmation': {
+    title: 'Order confirmation',
+    body: `The confirmation flow must run EVERY time a customer lands on your order confirmation surface, whether they were redirected from Stripe, PayPal, Grow, or a sandbox test button.
+
+1. **Read \`checkoutId\` from the URL or the session.**
+2. **Clear the cart:** \`await client.handlePaymentSuccess(checkoutId)\`. This is mandatory — without it the cart still contains the purchased items on the next visit.
+3. **Wait for the order to exist:** \`const order = await client.waitForOrder(checkoutId)\`. The payment webhook may return before the order record is written; this helper polls until it appears (or times out).
+4. **Render a loading state during step 3.** Users see a "confirming order" spinner, not a "not found" error.
+5. **On success:** render the order number and line items from the returned \`order\` object.
+6. **If you were redirected from Grow inside an iframe:** break out of the iframe before rendering so the user sees a full-page confirmation.
+7. **On timeout:** show a "we're still processing, you'll receive an email" message with a link to the account order history — the order WILL show up there.`,
+  },
+  'cart-persistence': {
+    title: 'Cart persistence',
+    body: `The SDK manages the cart's lifecycle. Do NOT reinvent it.
+
+- **Cart ID persistence:** the SDK stores the cart ID across reloads. You do not need to write cart-to-localStorage code yourself.
+- **Reads:** \`client.getCart()\` returns the current cart. Call it on mount in your cart UI and on any page that shows a cart count (header).
+- **Writes:** use \`client.addToCart\`, \`client.updateCartItem\`, \`client.removeCartItem\`, \`client.applyCoupon\`, \`client.removeCoupon\`. After each mutation the SDK returns the updated cart.
+- **Totals:** call \`getCartTotals(cart)\` — do NOT read \`cart.total\`. The helper understands taxes, shipping, and discounts.
+- **\`smartGetCart()\`** returns \`Cart | LocalCart\` (guest users have no server cart until they add an item). Check \`'id' in cart\` before using server-only fields.
+- **NEVER mutate cart state outside SDK helpers.** Any hand-rolled cart update risks desync with the reservation timer and the checkout flow.`,
+  },
+  'inventory-reservation': {
+    title: 'Inventory reservation',
+    body: `When inventory reservation is configured on the store, adding an item to the cart reserves stock for a fixed window (the \`reservationTimeout\` from \`get-store-capabilities\`). If the window expires before checkout, the reservation is released and the item may become unavailable.
+
+- **Display the countdown** from the cart's reservation field. The SDK returns an expiry timestamp — render the remaining seconds and refresh once per second.
+- **On expiry:** call \`client.getCart()\` to refresh. Items whose reservations expired are flagged by the server.
+- **Do NOT implement your own timer logic.** The SDK is the source of truth for reservation state. Client timers drift and mislead users.
+- **On the checkout page:** if reservations have expired, block payment and show a "your cart has expired, please review it" message with a link back to the cart page.
+- **On the cart page:** show per-item availability — items that can no longer be purchased (because their reservation expired or the stock dropped) should display an "out of stock" badge and the "proceed to checkout" action should be disabled until they are removed.
+
+The reservation strategy (\`HARD\` vs \`SOFT\`) is exposed via \`get-store-capabilities\`. A HARD reservation means the stock is physically held; a SOFT reservation just tracks intent. Your UI behaves identically either way — the SDK hides the difference.`,
+  },
+};
+
+const FLOW_ORDER = [
+  'checkout',
+  'auth-register',
+  'auth-login',
+  'password-reset',
+  'oauth',
+  'order-confirmation',
+  'cart-persistence',
+  'inventory-reservation',
+] as const;
+
+export async function handleGetBusinessFlows(args: { flow: string }) {
+  const header =
+    '# Brainerce Business Flows\n\nThese sequences are framework-neutral and non-negotiable. Your framework and file layout are your choice — the order of SDK calls and the error handling is not.';
+
+  if (args.flow === 'all') {
+    const sections = [header];
+    for (const key of FLOW_ORDER) {
+      const flow = FLOWS[key];
+      sections.push(`## ${flow.title}\n\n${flow.body}`);
+    }
+    return {
+      content: [{ type: 'text' as const, text: sections.join('\n\n') }],
+    };
+  }
+
+  const flow = FLOWS[args.flow];
+  if (!flow) {
+    return {
+      content: [
+        {
+          type: 'text' as const,
+          text: `Unknown flow: "${args.flow}". Available: ${FLOW_ORDER.join(', ')}, all`,
+        },
+      ],
+    };
+  }
+
+  return {
+    content: [
+      {
+        type: 'text' as const,
+        text: `${header}\n\n## ${flow.title}\n\n${flow.body}`,
+      },
+    ],
+  };
+}
