@@ -700,6 +700,17 @@ const filtered = await client.getProducts({
 });
 \`\`\`
 
+### i18n — translated fields come back on every request
+
+When \`storeInfo.i18n.enabled\` is true, pass \`locale\` on every SDK call and
+the following fields are returned already translated: \`name\`,
+\`description\`, \`slug\`, \`seoTitle\`, \`seoDescription\`, plus
+\`categories[].name\`, \`brands[].name\`, \`tags[].name\`, \`variants[].name\`,
+\`productAttributeOptions[].attribute.name\`/\`attributeOption.name\`, and
+\`metafields[].value\`. No client-side overlay. See the full \`i18n\` section
+(\`get-sdk-docs\` topic \`i18n\`) for the \`[locale]\` route pattern, the
+\`setLocale\` timing rule, and the brand/tag badge examples.
+
 ### Price Display (Use SDK Helper!)
 
 \`\`\`typescript
@@ -1450,7 +1461,185 @@ Also call \`handlePaymentSuccess(checkoutId)\` to clear purchased items from the
 }
 
 // ---------------------------------------------------------------------------
-// 14. Admin API
+// 14. Internationalization (i18n)
+// ---------------------------------------------------------------------------
+export function getI18nSection(): string {
+  return `## Internationalization (i18n)
+
+When a store has i18n enabled, the SDK + backend serve every product and
+taxonomy field in the active language. Do NOT fetch a separate "translations"
+blob — just pass the locale and the regular fields come back translated.
+
+### When is i18n enabled?
+
+Check \`storeInfo.i18n\` from \`getStoreInfo()\`:
+
+\`\`\`typescript
+const store = await client.getStoreInfo();
+if (store.i18n?.enabled) {
+  // Multi-locale store — wire the flow below.
+  // store.i18n.defaultLocale  → e.g. 'he'
+  // store.i18n.supportedLocales → e.g. ['he', 'en']
+}
+\`\`\`
+
+### Routing: \`[locale]\` segment
+
+Next 15 App Router, "as-needed" locale prefixes:
+- \`/\` and \`/products\` → clean URLs for the store's default locale
+- \`/en/\` and \`/en/products\` → secondary locales get a prefix
+
+\`\`\`
+src/app/[locale]/
+  layout.tsx
+  page.tsx
+  products/page.tsx
+  products/[slug]/page.tsx
+  cart/page.tsx
+  checkout/page.tsx
+\`\`\`
+
+A middleware.ts canonicalizes \`/{defaultLocale}/X\` → \`/X\` (308), and rewrites
+clean URLs internally to \`/{defaultLocale}/...\` so the \`[locale]\` segment
+always resolves. The middleware also sets an \`x-locale\` response header so
+Server Components can read it via \`headers()\`.
+
+### Threading locale to the SDK — the ONE critical rule
+
+The SDK client is usually a **singleton**. If you rely on calling
+\`client.setLocale(locale)\` from a Provider \`useEffect\`, child-component
+effects fire BEFORE the parent's effect in React's commit phase, so the
+initial \`getProducts\` / \`getCategories\` calls go out with \`client.locale =
+undefined\` and return base-locale content. **Always pass \`{ locale }\`
+explicitly on every SDK call from client components** to dodge the race:
+
+\`\`\`typescript
+'use client';
+import { useParams } from 'next/navigation';
+
+function ProductsPage() {
+  const { locale } = useParams<{ locale?: string }>(); // undefined for single-locale
+
+  useEffect(() => {
+    (async () => {
+      const client = getClient();
+      const [cats, brands, tags] = await Promise.all([
+        client.getCategories({ locale }),
+        client.getBrands({ locale }),
+        client.getTags({ locale }),
+      ]);
+      // …setState
+    })();
+  }, [locale]); // re-fetch when the user switches language
+
+  const result = await client.getProducts({ page: 1, limit: 20, locale });
+  // result.data[].name / description / slug / seoTitle / seoDescription are translated
+  // result.data[].categories[].name / brands[].name / tags[].name are translated
+  // result.data[].variants[].name is translated
+  // result.data[].metafields[].value is translated
+}
+\`\`\`
+
+Server Components read the header and pass it to \`getServerClient()\`:
+
+\`\`\`typescript
+import { headers } from 'next/headers';
+
+async function getRequestLocale(): Promise<string | undefined> {
+  return (await headers()).get('x-locale') ?? undefined;
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { slug } = await params;
+  const locale = await getRequestLocale();
+  const client = getServerClient();
+  const product = await client.getProductBySlug(slug, { locale });
+  // Prefer merchant-authored SEO copy, both are already translated.
+  return {
+    title: product.seoTitle || product.name,
+    description: product.seoDescription || product.description?.slice(0, 160),
+  };
+}
+\`\`\`
+
+### What the backend returns already-translated
+
+Every SDK call that accepts \`locale\` (or falls back to \`client.locale\`)
+serves these fields in the active language — no client-side overlay needed:
+
+**Product:**
+- \`name\`, \`description\`, \`slug\`
+- \`seoTitle\`, \`seoDescription\` (merchant can author SEO copy per locale)
+- \`categories[].name\`
+- \`brands[].name\`
+- \`tags[].name\`
+- \`variants[].name\`
+- \`productAttributeOptions[].attribute.name\`, \`attributeOption.name\`/\`value\`
+- \`metafields[].value\`
+
+**Taxonomy (\`getCategories\`, \`getBrands\`, \`getTags\`):**
+- \`name\` on each item
+
+**Cart / Checkout:**
+- \`items[].product.name\`, \`items[].variant.name\`
+- Checkout persists the \`locale\` when created, so every subsequent GET on
+  the checkout keeps rendering line items in that language.
+
+**Recommendations (embedded in \`getProductBySlug\` response and standalone
+endpoints like \`getCartRecommendations\`, \`getCartUpgradeSuggestions\`):**
+- \`name\`, \`slug\` on every suggested product
+
+**Search suggestions:**
+- \`name\` on products and categories
+- Cross-locale matching: a query typed in the active language matches both
+  the base \`name\` column AND \`translations[locale].name\`.
+
+### Rendering the translated fields
+
+Because the backend already overlays everything, UI code is just:
+
+\`\`\`typescript
+// Product detail — brand badge + tag chips + category pills are all localized.
+<div className="flex flex-wrap gap-2">
+  {product.categories?.map(cat => (
+    <span key={cat.id} className="rounded bg-muted px-2 py-1 text-xs">{cat.name}</span>
+  ))}
+</div>
+
+{product.brands?.length ? (
+  <div className="text-muted-foreground text-sm">
+    {t('by')} <span className="font-medium">{product.brands.map(b => b.name).join(', ')}</span>
+  </div>
+) : null}
+
+<h1>{product.name}</h1>
+
+{product.tags?.length ? (
+  <div className="flex flex-wrap gap-1.5">
+    {product.tags.map(tag => (
+      <span key={tag.id} className="rounded-full border px-2.5 py-0.5 text-xs">#{tag.name}</span>
+    ))}
+  </div>
+) : null}
+\`\`\`
+
+### RTL handling
+
+For RTL locales (\`he\`, \`ar\`), set \`<html dir="rtl">\` in the root layout and
+let flexbox reverse automatically. Do NOT add \`flex-row-reverse\` on top of
+\`dir="rtl"\` — that's a double-swap. DO swap directional icons (chevrons,
+arrows) manually. Use logical CSS properties (\`ms-*\`/\`me-*\`) instead of
+\`ml-*\`/\`mr-*\`.
+
+### Language switcher
+
+Read \`storeInfo.i18n.supportedLocales\` and render a switcher in the header
+that navigates to \`/{otherLocale}/{currentPathWithoutLocale}\`. The middleware
+handles the canonical redirect when the user picks the default locale.`;
+}
+
+// ---------------------------------------------------------------------------
+// 15. Admin API
 // ---------------------------------------------------------------------------
 export function getAdminApiSection(): string {
   return `## Admin API (v0.19.0+)
@@ -1503,6 +1692,8 @@ export function getSectionByTopic(topic: string, connectionId?: string, currency
       return getRecommendationsSection();
     case 'tax':
       return getTaxDisplaySection(cur);
+    case 'i18n':
+      return getI18nSection();
     case 'critical-rules':
       return getCriticalRulesSection() + '\n\n' + getTypeQuickReference();
     case 'type-reference':
@@ -1577,9 +1768,13 @@ export function getSectionByTopic(topic: string, connectionId?: string, currency
         '',
         '---',
         '',
+        getI18nSection(),
+        '',
+        '---',
+        '',
         getAdminApiSection(),
       ].join('\n');
     default:
-      return `Unknown topic: "${topic}". Available topics: setup, products, cart, checkout, checkout-custom-fields, payment, auth, order-confirmation, inventory, discounts, recommendations, tax, critical-rules, type-reference, admin, all`;
+      return `Unknown topic: "${topic}". Available topics: setup, products, cart, checkout, checkout-custom-fields, payment, auth, order-confirmation, inventory, discounts, recommendations, tax, i18n, critical-rules, type-reference, admin, all`;
   }
 }
