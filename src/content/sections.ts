@@ -702,14 +702,15 @@ const filtered = await client.getProducts({
 
 ### i18n — translated fields come back on every request
 
-When \`storeInfo.i18n.enabled\` is true, pass \`locale\` on every SDK call and
-the following fields are returned already translated: \`name\`,
+When \`storeInfo.i18n.enabled\` is true, call \`client.setLocale(locale)\` once
+— all SDK calls return translated content automatically. No per-call
+\`{ locale }\` params needed. Translated fields include: \`name\`,
 \`description\`, \`slug\`, \`seoTitle\`, \`seoDescription\`, plus
 \`categories[].name\`, \`brands[].name\`, \`tags[].name\`, \`variants[].name\`,
 \`productAttributeOptions[].attribute.name\`/\`attributeOption.name\`, and
 \`metafields[].value\`. No client-side overlay. See the full \`i18n\` section
-(\`get-sdk-docs\` topic \`i18n\`) for the \`[locale]\` route pattern, the
-\`setLocale\` timing rule, and the brand/tag badge examples.
+(\`get-sdk-docs\` topic \`i18n\`) for the \`[locale]\` route pattern, SDK setup,
+and the brand/tag badge examples.
 
 ### Price Display (Use SDK Helper!)
 
@@ -1466,19 +1467,18 @@ Also call \`handlePaymentSuccess(checkoutId)\` to clear purchased items from the
 export function getI18nSection(): string {
   return `## Internationalization (i18n)
 
-When a store has i18n enabled, the SDK + backend serve every product and
-taxonomy field in the active language. Do NOT fetch a separate "translations"
-blob — just pass the locale and the regular fields come back translated.
+When a store has i18n enabled, the SDK sends an \`Accept-Language\` header on
+every request after you call \`client.setLocale(locale)\` once. All content
+comes back translated automatically — no per-call \`{ locale }\` params, no
+client-side translation overlay.
 
-### When is i18n enabled?
-
-Check \`storeInfo.i18n\` from \`getStoreInfo()\`:
+### Detecting i18n support
 
 \`\`\`typescript
 const store = await client.getStoreInfo();
 if (store.i18n?.enabled) {
   // Multi-locale store — wire the flow below.
-  // store.i18n.defaultLocale  → e.g. 'he'
+  // store.i18n.defaultLocale    → e.g. 'he'
   // store.i18n.supportedLocales → e.g. ['he', 'en']
 }
 \`\`\`
@@ -1504,43 +1504,24 @@ clean URLs internally to \`/{defaultLocale}/...\` so the \`[locale]\` segment
 always resolves. The middleware also sets an \`x-locale\` response header so
 Server Components can read it via \`headers()\`.
 
-### Threading locale to the SDK — the ONE critical rule
+### SDK setup: call \`setLocale\` once
 
-The SDK client is usually a **singleton**. If you rely on calling
-\`client.setLocale(locale)\` from a Provider \`useEffect\`, child-component
-effects fire BEFORE the parent's effect in React's commit phase, so the
-initial \`getProducts\` / \`getCategories\` calls go out with \`client.locale =
-undefined\` and return base-locale content. **Always pass \`{ locale }\`
-explicitly on every SDK call from client components** to dodge the race:
+\`setLocale()\` is a synchronous property setter. Call it once and every
+subsequent SDK call sends the \`Accept-Language\` header automatically:
 
 \`\`\`typescript
-'use client';
-import { useParams } from 'next/navigation';
+import { BrainerceClient } from 'brainerce';
 
-function ProductsPage() {
-  const { locale } = useParams<{ locale?: string }>(); // undefined for single-locale
-
-  useEffect(() => {
-    (async () => {
-      const client = getClient();
-      const [cats, brands, tags] = await Promise.all([
-        client.getCategories({ locale }),
-        client.getBrands({ locale }),
-        client.getTags({ locale }),
-      ]);
-      // …setState
-    })();
-  }, [locale]); // re-fetch when the user switches language
-
-  const result = await client.getProducts({ page: 1, limit: 20, locale });
-  // result.data[].name / description / slug / seoTitle / seoDescription are translated
-  // result.data[].categories[].name / brands[].name / tags[].name are translated
-  // result.data[].variants[].name is translated
-  // result.data[].metafields[].value is translated
-}
+const client = new BrainerceClient({ connectionId: 'vc_...' });
+client.setLocale('he'); // done — all calls are now in Hebrew
 \`\`\`
 
-Server Components read the header and pass it to \`getServerClient()\`:
+No per-call \`{ locale }\` params. No React effect race conditions.
+
+### Server Components
+
+Read the locale from route params or the \`x-locale\` header, then pass it to
+\`getServerClient()\`:
 
 \`\`\`typescript
 import { headers } from 'next/headers';
@@ -1553,8 +1534,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const locale = await getRequestLocale();
   const client = getServerClient();
-  const product = await client.getProductBySlug(slug, { locale });
-  // Prefer merchant-authored SEO copy, both are already translated.
+  client.setLocale(locale);
+  const product = await client.getProductBySlug(slug);
   return {
     title: product.seoTitle || product.name,
     description: product.seoDescription || product.description?.slice(0, 160),
@@ -1562,10 +1543,41 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 \`\`\`
 
-### What the backend returns already-translated
+### Client Components
 
-Every SDK call that accepts \`locale\` (or falls back to \`client.locale\`)
-serves these fields in the active language — no client-side overlay needed:
+The StoreProvider already calls \`client.setLocale(locale)\` with the locale
+from route params. Components just use the client normally — no per-call
+locale needed:
+
+\`\`\`typescript
+'use client';
+import { useParams } from 'next/navigation';
+
+function ProductsPage() {
+  const { locale } = useParams<{ locale?: string }>();
+
+  useEffect(() => {
+    (async () => {
+      const client = getClient();
+      // No { locale } param — StoreProvider already called setLocale
+      const [cats, brands, tags] = await Promise.all([
+        client.getCategories(),
+        client.getBrands(),
+        client.getTags(),
+      ]);
+      // …setState
+    })();
+  }, [locale]); // re-fetch when the user switches language
+
+  const result = await client.getProducts({ page: 1, limit: 20 });
+  // All fields come back translated automatically.
+}
+\`\`\`
+
+### Translated fields (complete list)
+
+Every SDK call returns these fields in the active language — no client-side
+overlay needed:
 
 **Product:**
 - \`name\`, \`description\`, \`slug\`
@@ -1580,19 +1592,31 @@ serves these fields in the active language — no client-side overlay needed:
 **Taxonomy (\`getCategories\`, \`getBrands\`, \`getTags\`):**
 - \`name\` on each item
 
-**Cart / Checkout:**
+**Cart:**
 - \`items[].product.name\`, \`items[].variant.name\`
-- Checkout persists the \`locale\` when created, so every subsequent GET on
-  the checkout keeps rendering line items in that language.
 
-**Recommendations (embedded in \`getProductBySlug\` response and standalone
-endpoints like \`getCartRecommendations\`, \`getCartUpgradeSuggestions\`):**
+**Checkout:**
+- Line items: \`items[].product.name\`, \`items[].variant.name\`
+- Discount banners, nudges, badges
+
+**Recommendations (\`getProductBySlug\` response, \`getCartRecommendations\`,
+\`getCartUpgradeSuggestions\`):**
 - \`name\`, \`slug\` on every suggested product
 
 **Search suggestions:**
 - \`name\` on products and categories
 - Cross-locale matching: a query typed in the active language matches both
   the base \`name\` column AND \`translations[locale].name\`.
+
+**Order history:**
+- \`items[].product.name\`, \`items[].variant.name\`
+
+### Checkout locale persistence
+
+The locale is persisted when a checkout is created. Every subsequent GET on
+that checkout returns line items in the original language, regardless of the
+client's current locale setting. This ensures a consistent checkout
+experience even if the user switches languages mid-session.
 
 ### Rendering the translated fields
 

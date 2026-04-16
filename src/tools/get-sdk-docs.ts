@@ -23,6 +23,7 @@ export const GET_SDK_DOCS_SCHEMA = {
       'tax',
       'critical-rules',
       'type-reference',
+      'i18n',
       'admin',
       'all',
     ])

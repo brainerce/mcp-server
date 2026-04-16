@@ -362,12 +362,16 @@ function onSearchChange(query: string, onResults: (items: unknown[]) => void) {
   'i18n-set-locale': `// i18n — only if get-store-capabilities reports i18n.enabled.
 import { client } from './brainerce';
 
-// At app init, pick the locale from the URL, user preference, or browser.
+// Call setLocale() once at client creation — the SDK sends an
+// Accept-Language header on every subsequent request automatically.
+// No per-call { locale } params needed.
 const locale = 'he'; // e.g., from the /[locale] route segment
 client.setLocale(locale);
 
-// All subsequent getProducts / getCategories / getBrands calls return
-// localized content automatically.
+// ALL content comes back translated: products, categories, brands,
+// tags, variants, metafields, cart items, checkout line items,
+// recommendations, search suggestions, discount banners, nudges,
+// badges, order history.
 
 // For RTL locales (he, ar), set the document direction.
 // Framework-neutral: document.documentElement.setAttribute('dir', 'rtl');`,
