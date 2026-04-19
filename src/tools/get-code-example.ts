@@ -126,23 +126,51 @@ const checkout = await client.getCheckout(checkoutId);
   'checkout-payment-providers': `// Fetch configured payment providers for this checkout.
 import { client } from './brainerce';
 
-const providers = await client.getPaymentProviders(checkoutId);
-// providers = [{ provider, name, renderType, config }, ...]
-// renderType tells you how to render:
-//   'stripe-elements' — render Stripe Elements form and call stripe.confirmCardPayment
-//   'redirect'         — render a button that navigates to provider.authorizationUrl
-//   'paypal'           — render PayPal SDK button
-//   'sandbox'          — render a "complete test order" button (no real charge)
+const { providers, hasPayments, defaultProvider } = await client.getPaymentProviders();
+// each provider: { id, provider, name, publicKey, supportedMethods, testMode, isDefault, clientSdk? }
+//
+// After createPaymentIntent, the response carries a clientSdk.renderType that
+// tells your UI how to render the payment step. The 5 possible values:
+//
+//   'sdk-widget'       — Load the provider's JS SDK (scriptUrl), then mount
+//                        into a <div id={containerId}>. Used by Stripe,
+//                        PayPal, Grow. The SDK paints its own form inside
+//                        your DOM. You control layout/placement.
+//
+//   'iframe'           — Render <iframe src={clientSecret}>. Two flavors:
+//                          a) URL path contains "/embed/" → Brainerce-hosted
+//                             embed page. Render INLINE in your checkout
+//                             flow. Listen for postMessage:
+//                             - 'brainerce:resize' → update iframe height
+//                             - 'brainerce:redirect' → validated top-level
+//                               navigation (e.g. Bit express-pay)
+//                          b) Any other URL → provider-hosted page. Render
+//                             inside a modal overlay (it carries its own
+//                             branding/chrome).
+//
+//   'redirect'         — Full-page navigate: window.location.href = URL.
+//                        Customer leaves your site, pays on provider page,
+//                        returns via SuccessRedirectUrl.
+//
+//   'sandbox'          — Test mode. Render a "Complete Test Order" button;
+//                        call completeGuestCheckout(checkoutId). Orders are
+//                        flagged isTestOrder: true. No real charge.
+//
+//   'embedded-fields'  — (Reserved — not yet shipped in any provider.) PCI
+//                        micro-iframes for sensitive fields (card number,
+//                        CVV) mounted directly into the merchant form. Full
+//                        control of surrounding layout, like Stripe
+//                        Elements. Requires the provider to ship a client
+//                        SDK that exposes mount points.
+//
+// Always branch on clientSdk.renderType — NEVER hard-code by provider name.
+// New providers can be added without storefront changes.
 
-// Pick the first configured provider by default (or let the user pick if
-// multiple are configured).
-const active = providers[0];
-
-// If providers is empty, NO payment provider is configured and customers
-// cannot pay. Display a clear error — do not try to fake a checkout.
 if (providers.length === 0) {
   throw new Error('No payment provider configured for this store');
-}`,
+}
+
+const active = providers[0];`,
 
   'checkout-stripe-confirm': `// Stripe confirm flow. Requires @stripe/stripe-js and @stripe/react-stripe-js
 // (or the vanilla Stripe.js browser SDK).
