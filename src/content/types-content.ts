@@ -26,7 +26,7 @@ interface Product {
   brands?: Array<{ id: string; name: string }>;
   tags?: string[];
   metafields?: ProductMetafield[];
-  customizationFields?: ProductCustomizationField[];  // Buyer input fields — render on PDP, send values in cart metadata
+  customizationFields?: ProductCustomizationField[];  // Buyer input fields — render on PDP, send values in cart metadata. Account-wide fields (MetafieldDefinition.appliesToAllProducts=true) are folded in here automatically; no client-side merging.
   productAttributeOptions?: Array<{
     id: string;
     attributeId: string;
