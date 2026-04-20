@@ -16,6 +16,7 @@ export const GET_BUSINESS_FLOWS_SCHEMA = {
       'order-confirmation',
       'cart-persistence',
       'inventory-reservation',
+      'product-customization',
       'all',
     ])
     .describe('Which flow to retrieve. Use "all" to get every flow.'),
@@ -152,6 +153,51 @@ Build the OAuth button region AND the callback handler even when no providers ar
 
 The reservation strategy (\`HARD\` vs \`SOFT\`) is exposed via \`get-store-capabilities\`. A HARD reservation means the stock is physically held; a SOFT reservation just tracks intent. Your UI behaves identically either way — the SDK hides the difference.`,
   },
+  'product-customization': {
+    title: 'Product customization (buyer input)',
+    body: `Products can ship with \`customizationFields: ProductCustomizationField[]\` — buyer-filled inputs (engraving text, uploaded photo, pick-a-color, etc.). If you ignore them, merchants lose the data they need to fulfill the order.
+
+1. **Read the fields** from the product payload. Sort by \`position\`. If the array is empty, nothing to render.
+2. **Render one control per field** based on \`type\`:
+   - \`TEXT\` / \`URL\` / \`COLOR\` / \`DIMENSION\` / \`WEIGHT\` → \`<input type="text">\` (honour \`minLength\`/\`maxLength\`)
+   - \`TEXTAREA\` → \`<textarea>\`
+   - \`NUMBER\` → \`<input type="number">\` (honour \`minValue\`/\`maxValue\`)
+   - \`BOOLEAN\` → checkbox (value \`true\`/\`false\`)
+   - \`DATE\` → \`<input type="date">\` (ISO \`YYYY-MM-DD\`)
+   - \`DATETIME\` → \`<input type="datetime-local">\` (ISO timestamp)
+   - \`SELECT\` → \`<select>\` populated from \`enumValues\` (value = one string)
+   - \`MULTI_SELECT\` → checkbox group from \`enumValues\` (value = \`string[]\`)
+   - \`IMAGE\` → file input + preview (value = one URL string)
+   - \`GALLERY\` → multi-file input (value = \`string[]\` of URLs)
+   - \`JSON\` → advanced; render an admin-style editor or skip unless you control the data
+3. **For IMAGE / GALLERY types: upload FIRST, then attach the URL.** Call \`client.uploadCustomizationFile(file)\` — it returns \`{ url }\`. Put that \`url\` string into the field value. NEVER put a \`File\` object in cart metadata.
+4. **Enforce \`required: true\` client-side** before add-to-cart — show a red hint, block submit. The server re-validates; you want the user to fix it before the request fails.
+5. **Add to cart with metadata keyed by \`field.key\`:**
+   \`\`\`ts
+   await client.addToCart({
+     productId,
+     quantity: 1,
+     metadata: {
+       engraving_text: 'For Mom',
+       frame_color: 'Gold',
+       upload_photo: photoUrl,      // from uploadCustomizationFile()
+       addons: ['Gift wrap'],       // MULTI_SELECT
+     },
+   });
+   \`\`\`
+6. **On cart / checkout UIs, surface the metadata.** \`CartItem.metadata\` and \`CheckoutLineItem.metadata\` carry the values the buyer submitted. Show them in the line-item row so the buyer can verify before paying (especially uploaded image thumbnails).
+7. **After the order is placed, values live on \`OrderItem.customFieldValues\`** — an array of \`{ key, name, type, value }\`. Definitions may be renamed/deleted after the order; the snapshot preserves what the buyer saw at purchase time.
+
+Server-side guardrails that WILL reject bad requests (so validate client-side to avoid round-trips):
+- Unknown keys → rejected. Only use keys that appear in \`product.customizationFields\`.
+- Missing \`required\` fields → rejected.
+- \`SELECT\` value not in \`enumValues\` → rejected.
+- \`MULTI_SELECT\` value not \`string[]\` OR containing values outside \`enumValues\` → rejected.
+- Upload > 10MB or non-image MIME → rejected by upload endpoint.
+- More than 10 uploads per IP in 5 minutes → 429.
+
+Never render customization fields without also wiring the upload + metadata flow — a form that submits nothing is worse than no form at all.`,
+  },
 };
 
 const FLOW_ORDER = [
@@ -163,6 +209,7 @@ const FLOW_ORDER = [
   'order-confirmation',
   'cart-persistence',
   'inventory-reservation',
+  'product-customization',
 ] as const;
 
 export async function handleGetBusinessFlows(args: { flow: string }) {

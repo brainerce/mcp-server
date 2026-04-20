@@ -20,6 +20,7 @@ export const GET_SDK_DOCS_SCHEMA = {
       'inventory',
       'discounts',
       'recommendations',
+      'product-customization-fields',
       'tax',
       'critical-rules',
       'type-reference',
