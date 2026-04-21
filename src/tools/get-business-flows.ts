@@ -186,15 +186,18 @@ The reservation strategy (\`HARD\` vs \`SOFT\`) is exposed via \`get-store-capab
    });
    \`\`\`
 6. **On cart / checkout UIs, surface the metadata.** \`CartItem.metadata\` and \`CheckoutLineItem.metadata\` carry the values the buyer submitted. Show them in the line-item row so the buyer can verify before paying (especially uploaded image thumbnails).
-7. **After the order is placed, values live on \`OrderItem.customFieldValues\`** — an array of \`{ key, name, type, value }\`. Definitions may be renamed/deleted after the order; the snapshot preserves what the buyer saw at purchase time.
+7. **After the order is placed, values live on \`OrderItem.customizations\`** — a \`Record<string, { label, value, type }>\` keyed by field key. Definitions may be renamed/deleted after the order; the snapshot preserves what the buyer saw at purchase time.
+
+**Apply-to-all fields.** A merchant can flag a \`MetafieldDefinition\` with \`appliesToAllProducts: true\` — the backend then includes it in every product's \`customizationFields\` array automatically, including products created after the flag was set. Your client code reads \`product.customizationFields\` as-is and never merges or unions anything — just render what's there.
 
 Server-side guardrails that WILL reject bad requests (so validate client-side to avoid round-trips):
 - Unknown keys → rejected. Only use keys that appear in \`product.customizationFields\`.
 - Missing \`required\` fields → rejected.
 - \`SELECT\` value not in \`enumValues\` → rejected.
 - \`MULTI_SELECT\` value not \`string[]\` OR containing values outside \`enumValues\` → rejected.
-- Upload > 10MB or non-image MIME → rejected by upload endpoint.
-- More than 10 uploads per IP in 5 minutes → 429.
+- \`IMAGE\` / \`GALLERY\` values must be URLs returned from \`/customization-upload\` on this store — pasting an external URL is rejected.
+- Upload > 5MB or non-image MIME → rejected by upload endpoint.
+- More than 10 uploads per IP per minute → 429.
 
 Never render customization fields without also wiring the upload + metadata flow — a form that submits nothing is worse than no form at all.`,
   },

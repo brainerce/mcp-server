@@ -55,7 +55,7 @@ const FEATURES: Feature[] = [
     id: 'product-customization-fields',
     title: 'Render buyer-input customization fields on the product page',
     description:
-      'When a product ships with `customizationFields` (engraving text, uploaded photo, picked color, date, select / multi-select), render one control per field sorted by `position`. Enforce required + enumValues + min/max client-side. For IMAGE / GALLERY, upload via client.uploadCustomizationFile() and place the returned URL in the value. Submit all values keyed by `field.key` inside addToCart({ metadata }). Show the metadata on cart / checkout rows so the buyer can verify. Build the UI anyway — it auto-hides when a product has no customization fields.',
+      "When a product ships with `customizationFields` (engraving text, uploaded photo, picked color, date, select / multi-select), render one control per field sorted by `position`. Enforce required + enumValues + min/max client-side. For IMAGE / GALLERY, upload via client.uploadCustomizationFile() and place the returned URL in the value. Submit all values keyed by `field.key` inside addToCart({ metadata }). Show the metadata on cart / checkout rows so the buyer can verify. Build the UI anyway — it auto-hides when a product has no customization fields. NOTE: merchants can flag a definition with `appliesToAllProducts: true`; the backend folds those into every product's `customizationFields` array automatically — the client never merges or unions anything, just reads `product.customizationFields` as-is.",
     sdk: 'product.customizationFields, client.uploadCustomizationFile(file), client.addToCart({ productId, quantity, metadata })',
     flowRef: 'product-customization',
     mandatory: 'mandatory',
