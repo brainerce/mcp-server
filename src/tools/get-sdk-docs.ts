@@ -26,6 +26,7 @@ export const GET_SDK_DOCS_SCHEMA = {
       'type-reference',
       'i18n',
       'admin',
+      'inquiries',
       'all',
     ])
     .describe('The SDK documentation topic to retrieve'),

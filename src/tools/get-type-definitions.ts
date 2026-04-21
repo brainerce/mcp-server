@@ -8,7 +8,17 @@ export const GET_TYPE_DEFINITIONS_DESCRIPTION =
 
 export const GET_TYPE_DEFINITIONS_SCHEMA = {
   domain: z
-    .enum(['products', 'cart', 'checkout', 'orders', 'customers', 'payments', 'helpers', 'all'])
+    .enum([
+      'products',
+      'cart',
+      'checkout',
+      'orders',
+      'customers',
+      'payments',
+      'helpers',
+      'inquiries',
+      'all',
+    ])
     .describe(
       'The domain of types to retrieve. Use "helpers" for helper function signatures and common types like StoreInfo, PaginatedResponse.'
     ),

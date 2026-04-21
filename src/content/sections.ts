@@ -1923,6 +1923,60 @@ const admin = new BrainerceClient({ apiKey: 'brainerce_...' });
 \`\`\``;
 }
 
+// ---------------------------------------------------------------------------
+// 16. Contact Inquiries
+// ---------------------------------------------------------------------------
+export function getContactInquiriesSection(): string {
+  return `## Contact Inquiries (optional)
+
+Accept messages from a contact form on your storefront. The merchant sees
+them in their Brainerce dashboard inbox and can reply; both sides get email
+notifications.
+
+### SDK
+
+\`\`\`typescript
+import type { CreateInquiryInput, CreateInquiryResponse } from 'brainerce';
+
+const result = await brainerce.createInquiry({
+  name: 'Jane Doe',
+  email: 'jane@example.com',
+  subject: 'Question about shipping',
+  message: 'Hi, do you ship internationally?',
+  phone: '+1-555-0100',           // optional
+  customerId: customer?.id,        // optional — link to logged-in customer
+  metadata: { page: '/contact' },  // optional
+});
+// → { id, status: 'NEW', createdAt }
+\`\`\`
+
+### Rules
+
+- **Rate limit:** 3 submissions / 60s per IP — show a friendly "try again later" message on 429
+- **Honeypot:** never render a field named \`honeypot\` — bots fill it and the request is rejected
+- **Max lengths:** name 120, subject 200, message 10000 chars — validate client-side before submitting
+- \`email\` must be a valid email; all other required fields must be non-empty
+- The endpoint is public and validates \`Origin\` against the store's allowed origins — test from your real storefront URL, not \`file://\`
+
+### Form pattern (React)
+
+\`\`\`tsx
+const [submitting, setSubmitting] = useState(false);
+const onSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+  e.preventDefault();
+  setSubmitting(true);
+  try {
+    await brainerce.createInquiry({ name, email, subject, message });
+    // show success UI
+  } catch (err) {
+    // show error UI — check err.statusCode === 429 for rate-limit
+  } finally {
+    setSubmitting(false);
+  }
+};
+\`\`\``;
+}
+
 /**
  * Topic-to-section mapping for the get-sdk-docs tool.
  */
@@ -1965,6 +2019,8 @@ export function getSectionByTopic(topic: string, connectionId?: string, currency
       return getTypeQuickReference();
     case 'admin':
       return getAdminApiSection();
+    case 'inquiries':
+      return getContactInquiriesSection();
     case 'all':
       return [
         '# Brainerce SDK — full topic dump',
@@ -2042,8 +2098,12 @@ export function getSectionByTopic(topic: string, connectionId?: string, currency
         '---',
         '',
         getAdminApiSection(),
+        '',
+        '---',
+        '',
+        getContactInquiriesSection(),
       ].join('\n');
     default:
-      return `Unknown topic: "${topic}". Available topics: setup, products, cart, checkout, checkout-custom-fields, payment, auth, order-confirmation, inventory, discounts, recommendations, product-customization-fields, tax, i18n, critical-rules, type-reference, admin, all`;
+      return `Unknown topic: "${topic}". Available topics: setup, products, cart, checkout, checkout-custom-fields, payment, auth, order-confirmation, inventory, discounts, recommendations, product-customization-fields, tax, i18n, critical-rules, type-reference, admin, inquiries, all`;
   }
 }

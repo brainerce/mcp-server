@@ -654,6 +654,29 @@ interface CartBundleOffer {
   lockedVariant?: { id: string; name?: string };
 }`;
 
+const INQUIRIES_TYPES = `// ---- Contact Inquiries ----
+
+interface CreateInquiryInput {
+  name: string;                                 // max 120 chars
+  email: string;                                // must be valid email
+  subject: string;                              // max 200 chars
+  message: string;                              // max 10000 chars
+  phone?: string;
+  customerId?: string;                          // link to logged-in customer
+  metadata?: Record<string, unknown>;           // arbitrary context (e.g. { page: '/contact' })
+}
+
+interface CreateInquiryResponse {
+  id: string;
+  status: 'NEW';
+  createdAt: string;                            // ISO datetime
+}
+
+// Usage: await brainerce.createInquiry(input)
+// Endpoint: POST /stores/{storeId}/inquiries (storefront mode)
+// Rate limit: 3 submissions / 60s per IP — handle 429 responses gracefully
+// Honeypot: never render a field named \`honeypot\` on your form`;
+
 /**
  * Domain-to-types mapping for the get-type-definitions tool.
  */
@@ -665,6 +688,7 @@ const TYPES_BY_DOMAIN: Record<string, string> = {
   customers: CUSTOMERS_TYPES,
   payments: PAYMENTS_TYPES,
   helpers: HELPERS_TYPES,
+  inquiries: INQUIRIES_TYPES,
 };
 
 export function getTypesByDomain(domain: string): string {
