@@ -26,6 +26,7 @@ export const GET_CODE_EXAMPLE_SCHEMA = {
       'reservation-countdown',
       'search-autocomplete-debounce',
       'i18n-set-locale',
+      'order-history-full',
     ])
     .describe('The SDK operation to get a snippet for.'),
 };
@@ -404,6 +405,76 @@ client.setLocale(locale);
 
 // For RTL locales (he, ar), set the document direction.
 // Framework-neutral: document.documentElement.setAttribute('dir', 'rtl');`,
+
+  'order-history-full': `// Full "My Orders" account page. Render every piece of data the server
+// already returns — not just order number / total / status.
+//
+// Data you get from client.getMyOrders() (already on the wire today):
+//   - items[].customizations          — buyer's custom-field entries
+//   - statusHistory                   — status timeline
+//   - shippingAddress                 — name + address lines + country
+//   - trackingNumber / trackingUrl / carrier / shippedAt / deliveredAt
+//   - paymentMethod / financialStatus / fulfillmentStatus
+//   - appliedDiscounts                — shaped buyer-facing view
+//   - hasDownloads                    — call /orders/:id/downloads to fetch
+//
+// Do NOT render: accountId, storeId, customerId, notes, customFieldValues
+// (merchant-internal, order-level), appliedRuleIds, appliedSurcharges,
+// surchargeAmount, downloadMeta (raw), pickupLocationData. The backend
+// does not return these to buyers — if you see them in a type, they're
+// an oversight; still skip them.
+import { client } from './brainerce';
+import type { Order, OrderItem, OrderStatusChange } from 'brainerce';
+
+const { data: orders } = await client.getMyOrders({ page: 1, limit: 10 });
+
+for (const order of orders) {
+  // Line items + per-item customizations
+  for (const item of order.items) {
+    // item.image, item.productName, item.quantity, item.price
+    if (item.customizations) {
+      for (const [fieldId, entry] of Object.entries(item.customizations)) {
+        // entry = { label, value, type }
+        // Type-aware render (see account-page section in get-sdk-docs):
+        //   TEXT / TEXTAREA / URL / NUMBER / SELECT        — plain text
+        //   BOOLEAN                                         — ✓ / ✗
+        //   MULTI_SELECT                                    — comma-separated
+        //   IMAGE                                           — <img src={value}>
+        //   GALLERY                                         — wrap grid of <img>
+        //   COLOR                                           — swatch + hex
+        //   DATE / DATETIME                                 — localized format
+      }
+    }
+  }
+
+  // Status timeline — skip silently when null/empty
+  if (order.statusHistory?.length) {
+    for (const entry of order.statusHistory as OrderStatusChange[]) {
+      // entry = { status, at, note? }
+      // Render a dot + localized status label + new Date(entry.at).toLocaleString()
+    }
+  }
+
+  // Shipping + tracking
+  if (order.shippingAddress) {
+    // Render firstName lastName · line1 · line2 · city, region · postalCode · country
+  }
+  if (order.trackingNumber) {
+    // Render carrier · trackingNumber, shippedAt/deliveredAt dates,
+    // and an anchor to order.trackingUrl when present.
+  }
+
+  // Payment
+  if (order.paymentMethod || order.financialStatus) {
+    // paymentMethod: 'card' | 'paypal' | 'bank_transfer' | 'cash_on_delivery' | ...
+    // financialStatus: 'pending' | 'paid' | 'refunded' | 'partially_refunded' | 'voided'
+    // Map financialStatus → a colored badge.
+  }
+}
+
+// All sections above are conditional. Absent data = section not rendered —
+// never show empty placeholders. The create-brainerce-store template's
+// src/components/account/order-history.tsx is the reference implementation.`,
 };
 
 export async function handleGetCodeExample(args: { operation: string }) {
