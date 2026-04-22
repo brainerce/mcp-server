@@ -654,16 +654,26 @@ interface CartBundleOffer {
   lockedVariant?: { id: string; name?: string };
 }`;
 
-const INQUIRIES_TYPES = `// ---- Contact Inquiries ----
+const INQUIRIES_TYPES = `// ---- Contact Inquiries & Forms ----
 
+// Two shapes — legacy and flexible. The two may be mixed; \`fields\` wins on key collision.
 interface CreateInquiryInput {
-  name: string;                                 // max 120 chars
-  email: string;                                // must be valid email
-  subject: string;                              // max 200 chars
-  message: string;                              // max 10000 chars
+  // Legacy shape (still supported forever, backed by default "main" form)
+  name?: string;                                // max 120 chars (if provided)
+  email?: string;                               // must be valid email if provided
+  subject?: string;                             // max 200 chars
+  message?: string;                             // max 10000 chars
   phone?: string;
+
+  // Flexible shape
+  formKey?: string;                             // defaults to "main"; merchant-defined keys e.g. "newsletter"
+  fields?: Record<string, unknown>;             // bag of values keyed by field key (built-in or custom)
+  locale?: string;                              // e.g. "en", "he" — stored on the inquiry
+  sourceMetadata?: Record<string, unknown>;     // arbitrary context (e.g. { page: '/contact', campaign: 'fall-2026' })
+
+  // Shared
   customerId?: string;                          // link to logged-in customer
-  metadata?: Record<string, unknown>;           // arbitrary context (e.g. { page: '/contact' })
+  metadata?: Record<string, unknown>;           // deprecated alias of sourceMetadata
 }
 
 interface CreateInquiryResponse {
@@ -672,10 +682,57 @@ interface CreateInquiryResponse {
   createdAt: string;                            // ISO datetime
 }
 
-// Usage: await brainerce.createInquiry(input)
-// Endpoint: POST /stores/{storeId}/inquiries (storefront mode)
+// ---- Form schema (for dynamic rendering) ----
+
+type ContactFormFieldType =
+  | 'TEXT' | 'TEXTAREA' | 'EMAIL' | 'PHONE' | 'NUMBER'
+  | 'SELECT' | 'MULTI_SELECT' | 'CHECKBOX' | 'URL' | 'DATE';
+
+interface ContactFormFieldValidation {
+  minLength?: number;
+  maxLength?: number;
+  min?: number;
+  max?: number;
+  pattern?: string;                             // regex string
+  patternMessage?: string;
+}
+
+interface ContactFormPublicField {
+  key: string;                                  // stable identifier, e.g. "email", "company"
+  type: ContactFormFieldType;
+  label: string;                                // already localized
+  placeholder?: string;
+  helpText?: string;
+  isRequired: boolean;
+  enumValues?: { value: string; label: string }[]; // required for SELECT / MULTI_SELECT
+  validation?: ContactFormFieldValidation;
+  defaultValue?: unknown;
+}
+
+interface ContactFormPublic {
+  id: string;
+  key: string;                                  // e.g. "main", "newsletter"
+  name: string;                                 // already localized
+  description?: string;                         // already localized
+  submitButton: string;                         // already localized
+  successMessage: string;                       // already localized
+  fields: ContactFormPublicField[];             // in display order
+}
+
+interface ContactFormSummary {
+  key: string;
+  name: string;
+  isDefault: boolean;
+}
+
+// Usage:
+//   await brainerce.createInquiry(input)              → POST /stores/{storeId}/inquiries
+//   await brainerce.contactForms.list()               → GET  /stores/{storeId}/contact-forms
+//   await brainerce.contactForms.get(key?, locale?)   → GET  /stores/{storeId}/contact-forms/{key}
+//
 // Rate limit: 3 submissions / 60s per IP — handle 429 responses gracefully
-// Honeypot: never render a field named \`honeypot\` on your form`;
+// Honeypot: never render a field named \`honeypot\` on your form
+// Unknown field keys are stripped server-side — safe to send extras during dev`;
 
 /**
  * Domain-to-types mapping for the get-type-definitions tool.

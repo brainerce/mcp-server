@@ -1927,13 +1927,24 @@ const admin = new BrainerceClient({ apiKey: 'brainerce_...' });
 // 16. Contact Inquiries
 // ---------------------------------------------------------------------------
 export function getContactInquiriesSection(): string {
-  return `## Contact Inquiries (optional)
+  return `## Contact Inquiries & Forms (optional)
 
-Accept messages from a contact form on your storefront. The merchant sees
-them in their Brainerce dashboard inbox and can reply; both sides get email
+Accept messages from one or more contact forms on your storefront. The merchant
+sees submissions in their Brainerce dashboard inbox, and both sides get email
 notifications.
 
-### SDK
+There are **two paths**:
+
+1. **Simple (legacy)** — pass \`{ name, email, subject, message }\` and submit.
+   Works out of the box, no setup. Backed by a lazily-seeded default form
+   keyed \`"main"\` with five built-in fields.
+2. **Flexible (recommended)** — merchants can configure multiple forms per
+   store (e.g. \`main\`, \`newsletter\`, \`whatsapp_prechat\`), add custom fields
+   (TEXT, TEXTAREA, EMAIL, PHONE, NUMBER, SELECT, MULTI_SELECT, CHECKBOX,
+   URL, DATE), translate labels per locale. Fetch the schema with
+   \`contactForms.get()\` and render it dynamically.
+
+### Simple path (legacy shape)
 
 \`\`\`typescript
 import type { CreateInquiryInput, CreateInquiryResponse } from 'brainerce';
@@ -1950,26 +1961,66 @@ const result = await brainerce.createInquiry({
 // → { id, status: 'NEW', createdAt }
 \`\`\`
 
+### Flexible path (fetch schema, render dynamically)
+
+\`\`\`typescript
+import type { ContactFormPublic } from 'brainerce';
+
+// List active forms (optional — if you want a form picker)
+const forms = await brainerce.contactForms.list();
+// → [{ key: 'main', name: 'Contact us', isDefault: true }, ...]
+
+// Fetch one form's schema with labels localized to the user's locale
+const form = await brainerce.contactForms.get('main', 'en');
+// → { id, key, name, description?, submitButton, successMessage, fields: ContactFormPublicField[] }
+
+// Render form.fields and submit via createInquiry with the \`fields\` bag:
+await brainerce.createInquiry({
+  formKey: 'main',
+  fields: {
+    name: 'Jane Doe',
+    email: 'jane@example.com',
+    message: 'Hi...',
+    // ...any custom fields the merchant configured
+  },
+  locale: 'en',                           // optional — stored on the inquiry
+  sourceMetadata: { page: '/contact' },   // optional
+});
+\`\`\`
+
+Both shapes go to the same endpoint and may be mixed; \`fields\` wins when both
+provide the same key. Unknown keys (not defined on the form schema) are
+stripped server-side.
+
 ### Rules
 
 - **Rate limit:** 3 submissions / 60s per IP — show a friendly "try again later" message on 429
 - **Honeypot:** never render a field named \`honeypot\` — bots fill it and the request is rejected
-- **Max lengths:** name 120, subject 200, message 10000 chars — validate client-side before submitting
-- \`email\` must be a valid email; all other required fields must be non-empty
+- **Built-in keys:** \`name\`, \`email\`, \`phone\`, \`subject\`, \`message\` — these always exist on the default form; you can keep the legacy shape forever
+- **Max values:** each field value is capped at 10000 chars server-side — validate client-side before submitting
+- \`email\` must be a valid email; required fields (check \`field.isRequired\`) must be non-empty
 - The endpoint is public and validates \`Origin\` against the store's allowed origins — test from your real storefront URL, not \`file://\`
+- Form schema is safe to cache client-side for the session; it changes rarely
 
-### Form pattern (React)
+### Form pattern (React — dynamic schema)
 
 \`\`\`tsx
+const [form, setForm] = useState<ContactFormPublic | null>(null);
+const [values, setValues] = useState<Record<string, unknown>>({});
 const [submitting, setSubmitting] = useState(false);
+
+useEffect(() => {
+  brainerce.contactForms.get('main', navigator.language).then(setForm);
+}, []);
+
 const onSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
   e.preventDefault();
   setSubmitting(true);
   try {
-    await brainerce.createInquiry({ name, email, subject, message });
-    // show success UI
+    await brainerce.createInquiry({ formKey: form!.key, fields: values });
+    // show form.successMessage
   } catch (err) {
-    // show error UI — check err.statusCode === 429 for rate-limit
+    // err.statusCode === 429 → rate limit
   } finally {
     setSubmitting(false);
   }
