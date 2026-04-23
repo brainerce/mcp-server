@@ -700,23 +700,23 @@ interface ContactFormFieldValidation {
 interface ContactFormPublicField {
   key: string;                                  // stable identifier, e.g. "email", "company"
   type: ContactFormFieldType;
-  label: string;                                // already localized
-  placeholder?: string;
-  helpText?: string;
+  label: string;                                // already localized for the requested locale
+  placeholder?: string;                         // already localized
+  helpText?: string;                            // already localized
   isRequired: boolean;
-  enumValues?: { value: string; label: string }[]; // required for SELECT / MULTI_SELECT
+  enumValues?: { value: string; label: string }[]; // present (non-empty) for SELECT / MULTI_SELECT
   validation?: ContactFormFieldValidation;
-  defaultValue?: unknown;
+  defaultValue?: string;
 }
 
 interface ContactFormPublic {
   id: string;
   key: string;                                  // e.g. "main", "newsletter"
-  name: string;                                 // already localized
-  description?: string;                         // already localized
-  submitButton: string;                         // already localized
-  successMessage: string;                       // already localized
-  fields: ContactFormPublicField[];             // in display order
+  name: string;                                 // already localized — use as form heading
+  description?: string;                         // already localized — use as subtitle
+  submitButton: string;                         // already localized — use as submit label
+  successMessage: string;                       // already localized — render after submit succeeds
+  fields: ContactFormPublicField[];             // in display order; hidden fields already filtered out
 }
 
 interface ContactFormSummary {
@@ -725,14 +725,31 @@ interface ContactFormSummary {
   isDefault: boolean;
 }
 
-// Usage:
+// Field-type → HTML mapping for dynamic rendering
+// ------------------------------------------------------------------
+//   TEXT          → <input type="text" ... pattern?={validation.pattern}>
+//   TEXTAREA      → <textarea rows={6} ...>
+//   EMAIL         → <input type="email" autoComplete="email" ...>
+//   PHONE         → <input type="tel" autoComplete="tel" ...>
+//   NUMBER        → <input type="number" min={validation.min} max={validation.max}>
+//   URL           → <input type="url" ...>
+//   DATE          → <input type="date" ...>  (value is ISO yyyy-MM-dd)
+//   SELECT        → <select>{enumValues.map(...)}</select>  — always rendered from enumValues
+//   MULTI_SELECT  → multiple <input type="checkbox">, value is string[]
+//   CHECKBOX      → single <input type="checkbox">, value is boolean
+// ------------------------------------------------------------------
+
+// SDK methods
 //   await brainerce.createInquiry(input)              → POST /stores/{storeId}/inquiries
 //   await brainerce.contactForms.list()               → GET  /stores/{storeId}/contact-forms
-//   await brainerce.contactForms.get(key?, locale?)   → GET  /stores/{storeId}/contact-forms/{key}
+//   await brainerce.contactForms.get(key?, locale?)   → GET  /stores/{storeId}/contact-forms/{key}?locale={locale}
 //
-// Rate limit: 3 submissions / 60s per IP — handle 429 responses gracefully
-// Honeypot: never render a field named \`honeypot\` on your form
-// Unknown field keys are stripped server-side — safe to send extras during dev`;
+// Rules
+// - Rate limit: 3 submissions / 60s per IP — handle 429 responses gracefully
+// - Honeypot: always render an invisible field named \`honeypot\` and never send it
+// - Always pass \`locale\` — inbox filters inquiries by language, and schema labels come back translated
+// - Render \`schema.name\` / \`description\` / \`submitButton\` / \`successMessage\` directly — do NOT hardcode copy
+// - Unknown field keys are stripped server-side — safe to send extras during dev`;
 
 /**
  * Domain-to-types mapping for the get-type-definitions tool.
