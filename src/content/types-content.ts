@@ -707,6 +707,7 @@ interface ContactFormPublicField {
   enumValues?: { value: string; label: string }[]; // present (non-empty) for SELECT / MULTI_SELECT
   validation?: ContactFormFieldValidation;
   defaultValue?: string;
+  width?: 'FULL' | 'HALF' | 'THIRD';           // layout hint — FULL = full row, HALF = half row, THIRD = one-third row
 }
 
 interface ContactFormPublic {
@@ -737,6 +738,19 @@ interface ContactFormSummary {
 //   SELECT        → <select>{enumValues.map(...)}</select>  — always rendered from enumValues
 //   MULTI_SELECT  → multiple <input type="checkbox">, value is string[]
 //   CHECKBOX      → single <input type="checkbox">, value is boolean
+// ------------------------------------------------------------------
+//
+// Layout: render fields inside a CSS grid container.
+//   width='FULL'  (default) → span entire row
+//   width='HALF'            → span half the row (two HALF fields sit side-by-side)
+//   width='THIRD'           → span one-third of the row (three THIRD fields sit side-by-side)
+// Use a 6-column grid for clean divisibility:
+//   FULL  → col-span-6 | HALF → col-span-3 | THIRD → col-span-2
+// Stack to full width on small screens (< sm breakpoint).
+//
+// Required fields: show a red asterisk (*) next to the label, validate
+// client-side before submission, and display inline error messages for
+// any empty required field. Do NOT rely only on the server returning 400.
 // ------------------------------------------------------------------
 
 // SDK methods

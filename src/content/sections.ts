@@ -1999,7 +1999,7 @@ const form = await brainerce.contactForms.get('main', 'en');
 // → {
 //     id, key, name, description?, submitButton, successMessage,
 //     fields: [{ key, type, label, placeholder?, helpText?, isRequired,
-//                enumValues?, validation?, defaultValue? }, ...]
+//                enumValues?, validation?, defaultValue?, width? }, ...]
 //   }
 
 // Submit a keyed payload. Unknown keys are stripped, required fields are
@@ -2025,6 +2025,20 @@ stripped server-side.
 Render every field type the merchant can pick. Keep this as a \`<DynamicField>\`
 component so the form is fully driven by \`schema.fields\`.
 
+**Layout.** Each field carries an optional \`width\` hint:
+
+| \`field.width\` | Meaning | Grid style (6-column grid) |
+| ------------- | ------- | -------------------------- |
+| \`'FULL'\` (default) | Full row | \`grid-column: span 6\` |
+| \`'HALF'\` | Half row | \`grid-column: span 3\` |
+| \`'THIRD'\` | One-third row | \`grid-column: span 2\` |
+
+Stack fields to full width on small screens (< ~640 px).
+
+**Required fields.** Show a red asterisk on required labels, validate
+**client-side** before calling \`createInquiry()\`, and show inline error
+messages. Do NOT rely only on the server returning 400.
+
 \`\`\`tsx
 import type { ContactFormPublic, ContactFormPublicField } from 'brainerce';
 
@@ -2042,13 +2056,24 @@ function isEmpty(v: FieldValue): boolean {
   return v === false;
 }
 
+// Map width → CSS grid column span (6-column grid)
+function widthClass(w?: string): string {
+  switch (w) {
+    case 'HALF':  return 'grid-col-half';   // grid-column: span 3; on sm+, full on mobile
+    case 'THIRD': return 'grid-col-third';  // grid-column: span 2; on sm+, full on mobile
+    default:      return 'grid-col-full';   // grid-column: span 6
+  }
+}
+
 function DynamicField({
   field,
   value,
+  error,
   onChange,
 }: {
   field: ContactFormPublicField;
   value: FieldValue;
+  error?: string;
   onChange: (v: FieldValue) => void;
 }) {
   const id = \`contact-\${field.key}\`;
@@ -2063,37 +2088,40 @@ function DynamicField({
     </label>
   );
   const help = field.helpText ? <p className="mt-1 text-xs opacity-70">{field.helpText}</p> : null;
+  const errorEl = error ? <p className="mt-1 text-xs text-red-500">{error}</p> : null;
 
+  // Outer div uses widthClass to control grid-column span
   switch (field.type) {
     case 'TEXTAREA':
-      return (<div>{label}<textarea id={id} required={field.isRequired} maxLength={maxLength} minLength={minLength} rows={6} placeholder={field.placeholder} value={strVal} onChange={(e) => onChange(e.target.value)} />{help}</div>);
+      return (<div className={widthClass(field.width)}>{label}<textarea id={id} required={field.isRequired} maxLength={maxLength} minLength={minLength} rows={6} placeholder={field.placeholder} value={strVal} onChange={(e) => onChange(e.target.value)} />{help}{errorEl}</div>);
     case 'EMAIL':
-      return (<div>{label}<input id={id} type="email" required={field.isRequired} autoComplete="email" placeholder={field.placeholder} value={strVal} onChange={(e) => onChange(e.target.value)} />{help}</div>);
+      return (<div className={widthClass(field.width)}>{label}<input id={id} type="email" required={field.isRequired} autoComplete="email" placeholder={field.placeholder} value={strVal} onChange={(e) => onChange(e.target.value)} />{help}{errorEl}</div>);
     case 'PHONE':
-      return (<div>{label}<input id={id} type="tel" required={field.isRequired} autoComplete="tel" placeholder={field.placeholder} value={strVal} onChange={(e) => onChange(e.target.value)} />{help}</div>);
+      return (<div className={widthClass(field.width)}>{label}<input id={id} type="tel" required={field.isRequired} autoComplete="tel" placeholder={field.placeholder} value={strVal} onChange={(e) => onChange(e.target.value)} />{help}{errorEl}</div>);
     case 'URL':
-      return (<div>{label}<input id={id} type="url" required={field.isRequired} placeholder={field.placeholder} value={strVal} onChange={(e) => onChange(e.target.value)} />{help}</div>);
+      return (<div className={widthClass(field.width)}>{label}<input id={id} type="url" required={field.isRequired} placeholder={field.placeholder} value={strVal} onChange={(e) => onChange(e.target.value)} />{help}{errorEl}</div>);
     case 'NUMBER':
-      return (<div>{label}<input id={id} type="number" required={field.isRequired} min={min} max={max} placeholder={field.placeholder} value={strVal} onChange={(e) => onChange(e.target.value)} />{help}</div>);
+      return (<div className={widthClass(field.width)}>{label}<input id={id} type="number" required={field.isRequired} min={min} max={max} placeholder={field.placeholder} value={strVal} onChange={(e) => onChange(e.target.value)} />{help}{errorEl}</div>);
     case 'DATE':
-      return (<div>{label}<input id={id} type="date" required={field.isRequired} value={strVal} onChange={(e) => onChange(e.target.value)} />{help}</div>);
+      return (<div className={widthClass(field.width)}>{label}<input id={id} type="date" required={field.isRequired} value={strVal} onChange={(e) => onChange(e.target.value)} />{help}{errorEl}</div>);
     case 'SELECT':
-      return (<div>{label}<select id={id} required={field.isRequired} value={strVal} onChange={(e) => onChange(e.target.value)}><option value="">—</option>{field.enumValues?.map((o) => (<option key={o.value} value={o.value}>{o.label}</option>))}</select>{help}</div>);
+      return (<div className={widthClass(field.width)}>{label}<select id={id} required={field.isRequired} value={strVal} onChange={(e) => onChange(e.target.value)}><option value="">—</option>{field.enumValues?.map((o) => (<option key={o.value} value={o.value}>{o.label}</option>))}</select>{help}{errorEl}</div>);
     case 'MULTI_SELECT': {
       const arr = Array.isArray(value) ? value : [];
-      return (<div>{label}<div>{field.enumValues?.map((o) => { const checked = arr.includes(o.value); return (<label key={o.value}><input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked ? [...arr, o.value] : arr.filter((v) => v !== o.value))} /><span>{o.label}</span></label>); })}</div>{help}</div>);
+      return (<div className={widthClass(field.width)}>{label}<div>{field.enumValues?.map((o) => { const checked = arr.includes(o.value); return (<label key={o.value}><input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked ? [...arr, o.value] : arr.filter((v) => v !== o.value))} /><span>{o.label}</span></label>); })}</div>{help}{errorEl}</div>);
     }
     case 'CHECKBOX':
-      return (<div><label htmlFor={id}><input id={id} type="checkbox" required={field.isRequired} checked={value === true} onChange={(e) => onChange(e.target.checked)} /><span>{field.label}</span></label>{help}</div>);
+      return (<div className={widthClass(field.width)}><label htmlFor={id}><input id={id} type="checkbox" required={field.isRequired} checked={value === true} onChange={(e) => onChange(e.target.checked)} /><span>{field.label}</span></label>{help}{errorEl}</div>);
     case 'TEXT':
     default:
-      return (<div>{label}<input id={id} type="text" required={field.isRequired} maxLength={maxLength} minLength={minLength} pattern={pattern} placeholder={field.placeholder} value={strVal} onChange={(e) => onChange(e.target.value)} />{help}</div>);
+      return (<div className={widthClass(field.width)}>{label}<input id={id} type="text" required={field.isRequired} maxLength={maxLength} minLength={minLength} pattern={pattern} placeholder={field.placeholder} value={strVal} onChange={(e) => onChange(e.target.value)} />{help}{errorEl}</div>);
   }
 }
 
 export function ContactPage() {
   const [schema, setSchema] = useState<ContactFormPublic | null>(null);
   const [values, setValues] = useState<Record<string, FieldValue>>({});
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const [honeypot, setHoneypot] = useState('');
   const [sent, setSent] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -2116,6 +2144,19 @@ export function ContactPage() {
     e.preventDefault();
     if (loading) return;
     if (honeypot.trim().length > 0) { setSent(true); return; } // bot → silent success
+
+    // ── Client-side required-field validation ──
+    const newErrors: Record<string, string> = {};
+    for (const f of schema.fields) {
+      if (f.isRequired && isEmpty(values[f.key] ?? defaultValueFor(f))) {
+        newErrors[f.key] = \`\${f.label} is required\`;  // or pull from your i18n system
+      }
+    }
+    if (Object.keys(newErrors).length > 0) {
+      setErrors(newErrors);
+      return; // block submission
+    }
+    setErrors({});
 
     setLoading(true);
     try {
@@ -2149,11 +2190,15 @@ export function ContactPage() {
           value={honeypot} onChange={(e) => setHoneypot(e.target.value)} />
       </div>
 
-      {schema.fields.map((field) => (
-        <DynamicField key={field.key} field={field}
-          value={values[field.key] ?? defaultValueFor(field)}
-          onChange={(v) => setValues((p) => ({ ...p, [field.key]: v }))} />
-      ))}
+      {/* CSS grid — 6 columns on sm+, 1 column on mobile */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '1rem' }}>
+        {schema.fields.map((field) => (
+          <DynamicField key={field.key} field={field}
+            value={values[field.key] ?? defaultValueFor(field)}
+            error={errors[field.key]}
+            onChange={(v) => setValues((p) => ({ ...p, [field.key]: v }))} />
+        ))}
+      </div>
 
       <button type="submit" disabled={loading}>
         {loading ? '…' : schema.submitButton}
@@ -2163,13 +2208,27 @@ export function ContactPage() {
 }
 \`\`\`
 
+CSS for the grid column helpers (or use the equivalent Tailwind / inline styles):
+
+\`\`\`css
+.grid-col-full  { grid-column: span 6; }
+.grid-col-half  { grid-column: span 6; }
+.grid-col-third { grid-column: span 6; }
+
+@media (min-width: 640px) {
+  .grid-col-half  { grid-column: span 3; }
+  .grid-col-third { grid-column: span 2; }
+}
+\`\`\`
+
 ### Rules
 
 - **Rate limit:** 3 submissions / 60s per IP — show a friendly "try again later" message on HTTP 429.
 - **Honeypot:** always render a hidden field named \`honeypot\` and **never send** it. Bots fill every input; the server rejects submissions carrying a non-empty \`honeypot\`.
 - **Built-in keys:** \`name\`, \`email\`, \`phone\`, \`subject\`, \`message\` always exist on the default form; the legacy \`createInquiry\` shape keeps working forever.
 - **Max values:** each field value is capped at 10 000 chars server-side. Validate client-side before submitting using \`field.validation.maxLength\`.
-- **Required fields:** respect \`field.isRequired\`. The server validates too, but show \`required\` on the input for browser-level UX.
+- **Required fields:** respect \`field.isRequired\`. Show a red asterisk (\`*\`) next to the label. **Validate client-side before submission** — iterate over \`schema.fields\`, check \`isEmpty(values[f.key])\` for each required field, and block the submit with inline error messages. The server validates too, but the user should never see a raw 400 error.
+- **Width (layout):** respect \`field.width\`. Use a CSS grid with 6 columns: \`FULL\` = span 6 (default), \`HALF\` = span 3, \`THIRD\` = span 2. Stack to full width on small screens. If \`width\` is missing, treat as \`FULL\`.
 - **Validation:** when \`field.validation.pattern\` is present, pass it as the input's \`pattern\` attribute; the server also enforces it. Likewise \`minLength\`/\`maxLength\`/\`min\`/\`max\`.
 - **Enum values:** SELECT and MULTI_SELECT always return \`enumValues\` (non-empty array). Render from \`enumValues\`, never a hardcoded list.
 - **Visibility:** the server strips fields with \`isVisible=false\`, so \`schema.fields\` only contains things to render.
