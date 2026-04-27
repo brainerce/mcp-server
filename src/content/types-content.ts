@@ -643,15 +643,32 @@ interface CartUpgradeSuggestion {
   priceDelta: string;
   deltaPercent: number;
 }
-interface CartBundleOffer {
+interface CartBundleOfferOfferedProduct {
   id: string;
-  bundleProduct: ProductRecommendation;
+  name: string;
+  slug: string | null;
+  basePrice: string;
+  salePrice: string | null;
+  images: Array<{ url: string }>;
+  type: string;
   originalPrice: string;
   discountedPrice: string;
+}
+interface CartBundleOffer {
+  id: string;
+  name: string;
+  description: string | null;
+  // productIds[0] = trigger product (must be in cart for the bundle to surface);
+  // productIds[1..] = offered together at the bundle discount.
+  triggerProductId: string;
+  productIds: string[];
+  // offeredProducts = productIds[1..] minus those already in cart, each with
+  // its own original/discounted price applied.
+  offeredProducts: CartBundleOfferOfferedProduct[];
   discountType: 'PERCENTAGE' | 'FIXED_AMOUNT';
-  discountValue: number;
-  requiresVariantSelection: boolean;
-  lockedVariant?: { id: string; name?: string };
+  discountValue: string;
+  totalOriginalPrice: string;
+  totalDiscountedPrice: string;
 }`;
 
 const INQUIRIES_TYPES = `// ---- Contact Inquiries & Forms ----

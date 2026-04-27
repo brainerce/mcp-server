@@ -1146,22 +1146,24 @@ const { upgrades } = await client.getCartUpgrades(cartId);
 // Show inline banner per cart item if upgrade exists
 \`\`\`
 
-**Bundle offers** (discounted complementary products configured by the store owner):
+**Bundle offers** (N-product bundles configured by the store owner — productIds[0] triggers the offer, productIds[1..] are offered together at a discount):
 \`\`\`typescript
 import type { CartBundlesResponse } from 'brainerce';
 const { bundles } = await client.getCartBundles(cartId);
-// bundles[].bundleProduct — the product to offer
-// bundles[].originalPrice / bundles[].discountedPrice — prices
+// bundles[].triggerProductId — already in cart, activates the offer
+// bundles[].productIds — full bundle composition (length >= 2)
+// bundles[].offeredProducts[] — products customer hasn't added yet
+//   each with originalPrice + discountedPrice
+// bundles[].totalOriginalPrice / totalDiscountedPrice — sums across offeredProducts
 // bundles[].discountType ('PERCENTAGE' | 'FIXED_AMOUNT') + discountValue
-// bundles[].requiresVariantSelection — true if customer must pick a variant
-// bundles[].lockedVariant — set if admin pre-selected a specific variant
-// bundles[].bundleProduct.variants — available variants (only when requiresVariantSelection)
 
-// Add a bundle to cart (applies the discount automatically):
+// Accept a bundle (adds every offered product not yet in cart at the discount):
 await client.addBundleToCart(cartId, bundleOfferId);
-// For products with variants — pass the selected variantId:
-await client.addBundleToCart(cartId, bundleOfferId, selectedVariantId);
-// Remove a bundle from cart:
+// If some offered products have variants, pass per-product variant selections:
+await client.addBundleToCart(cartId, bundleOfferId, {
+  [variantProductId]: selectedVariantId,
+});
+// Remove an accepted bundle (removes every cart item linked to that bundle):
 await client.removeBundleFromCart(cartId, bundleOfferId);
 // Detect already-added bundles: check cart.items for metadata?.isBundleItem === true
 \`\`\`
@@ -1217,11 +1219,12 @@ Always check the flag before rendering: \`if (storeInfo?.upsell?.featureName !==
 | CartRecommendationSection | products/ | Cross-sell grid at bottom of cart page |
 | FreeShippingBar | cart/ | Progress bar toward free shipping threshold |
 | CartUpgradeBanner | cart/ | Inline "Upgrade to X for +$Y" per cart item |
-| CartBundleOfferCard | cart/ | Discounted bundle offer card in cart (with inline variant selector for variable products) |
+| CartBundleOfferCard | cart/ | N-product bundle offer card in cart — lists every offered product with its discounted price and an "Add bundle" button |
 | OrderBumpCard | checkout/ | Checkbox add-on card in checkout sidebar (with inline variant selector for variable products) |
 
 ProductRecommendation: \`id\`, \`name\`, \`slug\`, \`basePrice\`, \`salePrice\`, \`images\`, \`type\`, \`inventory\`, \`relationType\`, \`variants?\` (when variant selection needed).
-OrderBump/CartBundleOffer: includes \`requiresVariantSelection\` (boolean) and \`lockedVariant?\` (\`{ id, name, attributes }\`).`;
+OrderBump: includes \`requiresVariantSelection\` (boolean) and \`lockedVariant?\` (\`{ id, name, attributes }\`).
+CartBundleOffer: \`productIds\` (length \\>= 2; index 0 = trigger), \`offeredProducts\` (per-product discounted prices), \`totalOriginalPrice\` / \`totalDiscountedPrice\`. Variant selection for offered products is passed per-call via \`variantSelections\` on \`addBundleToCart\`.`;
 }
 
 // ---------------------------------------------------------------------------
