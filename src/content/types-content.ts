@@ -121,6 +121,10 @@ interface ProductQueryParams {
   tags?: string | string[];
   minPrice?: number;
   maxPrice?: number;
+  // Filter by custom-field (metafield) values. Keys = definition.key,
+  // values = accepted values. Only definitions with filterable=true and
+  // type SELECT/MULTI_SELECT/BOOLEAN are honored. AND across keys, OR within.
+  metafields?: Record<string, string | string[]>;
   sortBy?: 'name' | 'price' | 'createdAt';
   sortOrder?: 'asc' | 'desc';
 }

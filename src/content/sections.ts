@@ -765,6 +765,18 @@ const filtered = await client.getProducts({
   categories: ['cat_123'], minPrice: 10, maxPrice: 100,
   sortBy: 'price', sortOrder: 'asc',
 });
+
+// Filter by custom fields (metafields). Only fields the merchant marked
+// \`filterable: true\` are honored; supported types are SELECT, MULTI_SELECT,
+// BOOLEAN. AND across keys, OR within a key.
+const byCustom = await client.getProducts({
+  metafields: { color: ['red', 'blue'], in_stock: ['true'] },
+});
+
+// Discover which custom fields are filterable for the current store:
+const { definitions } = await client.getPublicMetafieldDefinitions();
+const facets = definitions.filter(d => d.filterable);
+// Render a checkbox group per SELECT/MULTI_SELECT, a switch per BOOLEAN.
 \`\`\`
 
 ### i18n — translated fields come back on every request

@@ -39,8 +39,8 @@ const FEATURES: Feature[] = [
     id: 'browse-products',
     title: 'Browse, filter, and search products',
     description:
-      'Users can list products with pagination, apply category / price / attribute filters, sort by name / price / newest, and run a search with autocomplete. Must handle empty states and loading states.',
-    sdk: 'client.getProducts({ page, limit, filters, sort }), client.searchProducts(query)',
+      'Users can list products with pagination, apply category / price / attribute / custom-field filters, sort by name / price / newest, and run a search with autocomplete. Custom-field filters surface metafield definitions whose filterable=true (SELECT, MULTI_SELECT, BOOLEAN). Must handle empty states and loading states.',
+    sdk: 'client.getProducts({ page, limit, filters, sort, metafields }), client.getPublicMetafieldDefinitions(), client.searchProducts(query)',
     mandatory: 'mandatory',
   },
   {
