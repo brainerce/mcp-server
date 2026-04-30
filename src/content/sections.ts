@@ -2015,7 +2015,39 @@ const admin = new BrainerceClient({ apiKey: 'brainerce_...' });
 // Email: getEmailTemplates(), createEmailTemplate()
 // Conflicts: getSyncConflicts(), resolveSyncConflict()
 // OAuth: getOAuthProviders(), configureOAuthProvider()
-\`\`\``;
+\`\`\`
+
+### Per-Channel Publishing
+
+Categories, tags, brands, and metafield definitions can be gated to specific
+vibe-coded sites — same control already exposed for products and coupons. An
+entity with **no publish rows** is visible to **every** vibe-coded site of the
+store (legacy default); the moment any publish row exists, it becomes private
+to those sites only.
+
+\`\`\`typescript
+// Publish to a specific vibe-coded site (admin mode):
+await admin.publishCategoryToVibeCodedSite('cat_id', 'conn_id');
+await admin.publishTagToVibeCodedSite('tag_id', 'conn_id');
+await admin.publishBrandToVibeCodedSite('brand_id', 'conn_id');
+await admin.publishMetafieldDefinitionToVibeCodedSite('def_id', 'conn_id');
+
+// Unpublish (entity stays visible to other sites unless they also have publishes):
+await admin.unpublishCategoryFromVibeCodedSite('cat_id', 'conn_id');
+// ...same for tag/brand/metafield definition.
+
+// Read which sites an entity is published to via list/get responses:
+const cat = await admin.getCategory('cat_id');
+cat.vibeCodedPublishes; // [{ connection: { id, name, connectionId } }, ...]
+\`\`\`
+
+Cross-account isolation is enforced server-side: a publish call only
+succeeds when entity and connection belong to the same account. Cross-account
+calls fail with \`404 Not Found\`.
+
+The vibe-coded read endpoints (used by storefront SDK calls in \`connectionId\`
+mode) automatically filter by these junction tables, so storefronts never see
+entities that weren't published to their site.`;
 }
 
 // ---------------------------------------------------------------------------
