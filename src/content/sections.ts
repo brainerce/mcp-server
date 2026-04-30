@@ -273,9 +273,14 @@ function CheckoutPage() {
       }
 
       // Step 4: Create payment intent — returns provider type!
+      // Pass saveCard: true when the customer ticked "save my card for next time" —
+      // only honored for logged-in customers (not guests). The vaulted card then
+      // appears in client.listSavedPaymentMethods(storeId, customerId) and can be
+      // charged off-session via subscription / one-click checkout flows.
       const paymentIntent = await client.createPaymentIntent(checkoutId, {
         successUrl: \`\${window.location.origin}/order-confirmation?checkout_id=\${checkoutId}\`,
         cancelUrl: \`\${window.location.origin}/checkout?error=payment_cancelled\`,
+        // saveCard: customerOptedIn,  // optional opt-in
       });
 
       setPaymentData({ clientSecret: paymentIntent.clientSecret, provider: paymentIntent.provider, checkoutId });
@@ -396,8 +401,10 @@ function PaymentIframe({ clientSecret, checkoutId }: { clientSecret: string; che
       }
       if (data?.type === 'brainerce:redirect' && typeof data.url === 'string') {
         // Top-level navigation (e.g. Bit). ALWAYS validate against an allowlist
-        // before navigating — never trust the URL blindly.
-        if (isTrustedPaymentUrl(data.url)) { window.top!.location.href = data.url; }
+        // before navigating — never trust the URL blindly. The SDK ships with
+        // a maintained list of payment-provider hosts; prefer it over a local
+        // copy so 'npm update brainerce' picks up new providers automatically.
+        if (isAllowedPaymentUrl(data.url)) { window.top!.location.href = data.url; }
       }
       if (data?.type === 'brainerce:payment-complete') {
         // Payment done — redirect to confirmation page which verifies server-side
@@ -437,15 +444,10 @@ function PaymentIframe({ clientSecret, checkoutId }: { clientSecret: string; che
   );
 }
 
-// Allowlist of origins you trust for top-level payment redirects.
-function isTrustedPaymentUrl(url: string): boolean {
-  try {
-    const u = new URL(url);
-    if (u.protocol !== 'https:') return false;
-    // Add your provider hostnames here. Example: Cardcom for Bit express-pay.
-    return u.hostname === 'cardcom.solutions' || u.hostname.endsWith('.cardcom.solutions');
-  } catch { return false; }
-}
+// Allowlist check is provided by the SDK — covers Stripe, PayPal, Cardcom,
+// Meshulam, Grow, CreditGuard, plus Brainerce-hosted embed shells. To extend
+// for a self-hosted PSP, pass { extraHosts: ['my-psp.example.com'] }.
+import { isAllowedPaymentUrl } from 'brainerce';
 \`\`\`
 
 ### PayPal Payment Form
@@ -740,6 +742,84 @@ Provider-specific install notes:
 - **PayPal:** \`npm install @paypal/react-paypal-js\` — \`PayPalScriptProvider\` + \`PayPalButtons\`
 - **Grow:** No SDK needed — JS SDK loaded via \`clientSdk.scriptUrl\`. Supports credit cards, Bit, Apple Pay, Google Pay.
 - **Cardcom:** No SDK needed — rendering driven by \`renderType: 'iframe'\` + the inline/modal branch above. Supports credit cards, Bit (when terminal provisions it), installments, 3D Secure.`;
+}
+
+// ---------------------------------------------------------------------------
+// 5b. Saved Payment Methods (vaulted cards / off-session reuse)
+// ---------------------------------------------------------------------------
+export function getSavedPaymentMethodsSection(): string {
+  return `## Saved Payment Methods (vaulted cards)
+
+When a logged-in customer ticks "save my card for next time", the platform vaults the
+card with the underlying provider and stores a reference. Vaulted cards can later be
+charged off-session — typically via subscription / one-click checkout features built
+on top of this foundation.
+
+### Opt-in at checkout
+
+Pass \`saveCard: true\` to \`createPaymentIntent\` when the customer chose to save.
+**Only honored for logged-in customers** — anonymous (guest) checkouts silently
+skip vaulting because there's no Customer record to attach the resulting saved
+method to.
+
+\`\`\`typescript
+const intent = await client.createPaymentIntent(checkoutId, {
+  successUrl,
+  cancelUrl,
+  saveCard: true,  // optional — only when customer ticked the box AND is logged in
+});
+\`\`\`
+
+After a successful charge, the saved card appears in the customer's profile.
+
+### Listing saved cards (storefront / customer account page)
+
+Show the customer their saved cards on a "Manage Payment Methods" page in their
+account. The platform returns display-only metadata — last4, brand, expiry,
+default flag, status. The underlying provider token is encrypted at rest and
+NEVER returned through the SDK.
+
+\`\`\`typescript
+const methods = await client.listSavedPaymentMethods(storeId, customerId);
+
+methods.forEach((m) => {
+  console.log(\`\${m.brand} ending in \${m.last4} (expires \${m.expMonth}/\${m.expYear})\`);
+  if (m.isDefault) console.log('  ↳ default');
+  if (m.status === 'expired') console.log('  ↳ expired — please add a new card');
+});
+\`\`\`
+
+### Removing a saved card
+
+\`\`\`typescript
+await client.removeSavedPaymentMethod(storeId, customerId, methodId);
+\`\`\`
+
+Hard-deletes the row from the platform DB. The provider may still hold the
+underlying token internally — we don't issue a delete-at-provider call because
+not every provider supports it. From the platform's perspective the token is
+gone; subsequent charges fail.
+
+### Provider support matrix
+
+| Provider | Save card on first charge | Charge saved card off-session |
+|---|---|---|
+| Cardcom  | ✅ (Operation: ChargeAndCreateToken) | ✅ |
+| PayPal   | ✅ (Vault API: store_in_vault) | ✅ |
+| Stripe   | (separate workstream — Brainerce doesn't ship a Stripe payment app yet) | — |
+| Grow     | ❌ — returns 501 \`token_storage_unavailable\` | ❌ |
+
+When a provider doesn't support tokenization, the platform surfaces a 409 with
+\`code: 'token_storage_unavailable'\`. Storefronts should hide the "save card"
+checkbox when the active provider doesn't support it.
+
+### Charging off-session
+
+Charging a saved card from the storefront is **not** part of this foundation —
+that's the job of the Subscription / one-click checkout features built on top.
+For now, charges run through the standard \`createPaymentIntent\` flow. The
+saved-method foundation makes those features possible without further platform
+changes.`;
 }
 
 // ---------------------------------------------------------------------------
@@ -2280,6 +2360,8 @@ export function getSectionByTopic(topic: string, connectionId?: string, currency
       return getCheckoutCustomFieldsSection();
     case 'payment':
       return getPaymentProvidersSection();
+    case 'saved-payment-methods':
+      return getSavedPaymentMethodsSection();
     case 'auth':
       return getCustomerAuthSection();
     case 'order-confirmation':

@@ -547,6 +547,36 @@ interface PaymentStatus {
   error?: string;
 }
 
+// ---- Saved Payment Methods (vaulted cards) ----
+// Display-only summary of a customer's vaulted payment method. The
+// underlying provider token is encrypted at rest in the platform DB
+// and NEVER returned through the SDK.
+//
+// To opt into vaulting at checkout, pass saveCard: true to
+// createPaymentIntent (only honored for logged-in customers).
+//
+// To list / remove saved methods, see:
+//   client.listSavedPaymentMethods(storeId, customerId)
+//   client.removeSavedPaymentMethod(storeId, customerId, methodId)
+
+interface SavedPaymentMethodSummary {
+  id: string;
+  customerId: string;
+  appInstallationId: string;
+  paymentMethod: string;          // 'credit_card' | 'paypal' | 'bank_account'
+  brand: string | null;
+  last4: string | null;
+  expMonth: number | null;
+  expYear: number | null;
+  isDefault: boolean;
+  status: string;                 // 'active' | 'expired' | 'invalid'
+  failureReason: string | null;
+  lastUsedAt: string | null;
+  expiresAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 interface WaitForOrderResult {
   success: boolean;
   status: PaymentStatus;   // Access: result.status.orderNumber
