@@ -2173,11 +2173,12 @@ const admin = new BrainerceClient({ apiKey: 'brainerce_...' });
 
 ### Per-Channel Publishing
 
-Categories, tags, brands, and metafield definitions can be gated to specific
-vibe-coded sites — same control already exposed for products and coupons. An
-entity with **no publish rows** is visible to **every** vibe-coded site of the
-store (legacy default); the moment any publish row exists, it becomes private
-to those sites only.
+Categories, tags, brands, and metafield definitions are gated to specific
+vibe-coded sites — same control already exposed for products and coupons.
+**Explicit opt-in:** an entity is visible to a vibe-coded site only if it
+has been explicitly published to that connection. Entities with no publish
+rows are invisible to every site (the merchant must publish them via the
+dashboard or the admin SDK).
 
 \`\`\`typescript
 // Publish to a specific vibe-coded site (admin mode):
