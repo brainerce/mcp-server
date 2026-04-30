@@ -816,6 +816,138 @@ interface ContactFormSummary {
 // - Render \`schema.name\` / \`description\` / \`submitButton\` / \`successMessage\` directly — do NOT hardcode copy
 // - Unknown field keys are stripped server-side — safe to send extras during dev`;
 
+const MODIFIER_GROUPS_TYPES = `// ---- Modifier Groups (Restaurant / Build-Your-Own) ----
+// Modifier groups are merchant-defined option blocks attached to a product
+// (toppings, sauce, bread type, …). They differ from product.customizationFields:
+// modifier groups are STRUCTURED priced choices validated server-side, while
+// customizationFields are arbitrary buyer input (text/photo/color).
+//
+// Money fields are decimal STRINGS on the wire — "5.00", "-2.00" (downsell).
+// Never JSON Number. Use parseFloat() only at display time. Do not compute
+// the line total client-side; the server runs free-allocation and returns
+// cart.items[i].unitPrice + .modifiers[] + .modifiersTotal.
+
+export type ModifierSelectionType = 'SINGLE' | 'MULTIPLE';
+
+export type FreeAllocationPolicy = 'EXPENSIVE_FREE' | 'CHEAPEST_FREE' | 'SELECTION_ORDER';
+
+export interface Allergen {
+  id: string;
+  code: string;          // canonical lowercase: 'gluten' | 'dairy' | …
+  name: string;
+  iconUrl?: string;
+  translations?: Record<string, { name?: string }>;
+}
+
+export interface Modifier {
+  id: string;
+  name: string;
+  description?: string;
+  /** Decimal string. Negative values = downsell modifiers ("-2.00"). */
+  priceDelta: string;
+  sku?: string;
+  image?: { url: string; thumbnailUrl?: string; alt?: string };
+  position: number;
+  /** Pre-checked on first render. */
+  isDefault: boolean;
+  /** false = sold out — disable in UI with a "Sold out" badge. */
+  available: boolean;
+  allergens?: Allergen[];
+  /** Nested combo: opens a sub-flow; depth ≤ 3 enforced server-side. */
+  referencedProductId?: string;
+  translations?: Record<string, { name?: string; description?: string }>;
+}
+
+export interface ModifierGroup {
+  id: string;
+  /**
+   * Set when fetched in a product context (the ProductModifierGroup row id).
+   * Use this to update or detach the attachment without reattaching the group.
+   */
+  attachmentId?: string;
+  /** Customer-facing canonical name. */
+  name: string;
+  /**
+   * Admin-only disambiguator — NEVER present in storefront responses.
+   * If your client code reads this, you're hitting an admin endpoint by mistake.
+   */
+  internalName?: string;
+  description?: string;
+  selectionType: ModifierSelectionType;
+  /** Effective minimum after any per-attach / per-variant overrides. */
+  min: number;
+  /** Effective maximum; null = unlimited. **0 = group hidden for this variant** (PRD §7.2.2). */
+  max?: number | null;
+  freeQuantity: number;
+  required: boolean;
+  freeAllocationPolicy: FreeAllocationPolicy;
+  modifiers: Modifier[];
+  /** Effective default selections (after attachment-level overrides). */
+  defaultModifierIds: string[];
+  translations?: Record<string, { name?: string; description?: string }>;
+}
+
+/** Customer-side selection payload — modifierIds in click-order. */
+export interface ModifierSelection {
+  modifierGroupId: string;
+  modifierIds: string[];
+}
+
+/** Per-line modifier breakdown surfaced on cart.items[i] / order.items[i]. */
+export interface CartItemModifierLine {
+  modifierId: string;
+  /** Snapshot of the modifier's name at the time the line was added. */
+  name: string;
+  /** Decimal string snapshot of the priceDelta at the time the line was added. */
+  priceDelta: string;
+  /** True if this modifier consumed one of the group's free slots. */
+  freeApplied: boolean;
+}
+
+/**
+ * Stable error codes returned in the structured 400 envelope when a cart
+ * payload fails server-side validation. The SDK exposes the envelope on
+ * BrainerceError.details — switch on details.code === 'MODIFIER_VALIDATION_FAILED'
+ * first, then iterate details.errors[].
+ */
+export type ModifierValidationCode =
+  | 'REQUIRED_GROUP_MISSING'
+  | 'MIN_SELECTIONS_NOT_MET'
+  | 'MAX_SELECTIONS_EXCEEDED'
+  | 'SINGLE_GROUP_MULTIPLE_PICKS'
+  | 'UNKNOWN_MODIFIER'
+  | 'UNKNOWN_GROUP'
+  | 'MODIFIER_DISABLED_FOR_VARIANT'
+  | 'MODIFIER_NOT_AVAILABLE'
+  | 'NESTED_DEPTH_EXCEEDED'
+  | 'NESTED_REQUIRES_PRODUCT_REF'
+  | 'INVALID_PRICE_DELTA'
+  | 'MODIFIER_PRICE_FLOOR_VIOLATED';
+
+export interface ModifierValidationError {
+  code: ModifierValidationCode;
+  message: string;
+  modifierGroupId?: string;
+  modifierId?: string;
+}
+
+// Cart DTOs gain optional selections + nestedByModifierId — see CART_TYPES above.
+// Add to cart with selections:
+//
+//   await client.smartAddToCart({
+//     productId,
+//     variantId,
+//     quantity: 1,
+//     selections: [
+//       { modifierGroupId: 'mg_bread',    modifierIds: ['m_thick'] },
+//       { modifierGroupId: 'mg_toppings', modifierIds: ['m_olive', 'm_bacon'] },
+//     ],
+//   });
+//
+// The cart line then carries:
+//   cart.items[i].modifiers      — CartItemModifierLine[]
+//   cart.items[i].modifiersTotal — decimal string of the paid (non-free) deltas`;
+
 /**
  * Domain-to-types mapping for the get-type-definitions tool.
  */
@@ -828,6 +960,7 @@ const TYPES_BY_DOMAIN: Record<string, string> = {
   payments: PAYMENTS_TYPES,
   helpers: HELPERS_TYPES,
   inquiries: INQUIRIES_TYPES,
+  'modifier-groups': MODIFIER_GROUPS_TYPES,
 };
 
 export function getTypesByDomain(domain: string): string {

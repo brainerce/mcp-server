@@ -1428,6 +1428,160 @@ When the order is created, each line's customization values are snapshotted onto
 }
 
 // ---------------------------------------------------------------------------
+// 9b. Modifier Groups (Restaurant / Build-Your-Own)
+// ---------------------------------------------------------------------------
+export function getModifierGroupsSection(): string {
+  return `## Modifier Groups (toppings, sauce, build-your-own)
+
+Modifier groups are merchant-defined option blocks attached to a product — the canonical example is "Toppings" on a pizza, where the customer picks 0–8 options with the first 3 free. They differ from \`customizationFields\` (which are arbitrary buyer input — text, photos, color picks): modifier groups are a **structured selection with priced options**, validated and priced server-side.
+
+If \`product.modifierGroups\` is empty or missing, render the product page normally and skip everything below.
+
+### Wire shape on \`GET /products/:id\`
+
+\`\`\`typescript
+import type { Product, ModifierGroup, Modifier, ModifierSelection } from 'brainerce';
+
+const product = await client.getProductBySlug(slug);
+const groups: ModifierGroup[] = product.modifierGroups ?? [];
+
+// Each group looks like:
+// {
+//   id: 'mg_toppings',
+//   attachmentId: 'pmg_01',           // ProductModifierGroup row — used for attach updates
+//   name: 'Toppings',                 // customer-facing
+//   internalName?: string,            // ADMIN ONLY — never present in storefront responses
+//   selectionType: 'SINGLE' | 'MULTIPLE',
+//   min: number,                      // effective (overrides already applied)
+//   max: number | null,               // null = unlimited; **0 = group hidden for this variant**
+//   freeQuantity: number,             // first N picks at no extra cost
+//   required: boolean,
+//   freeAllocationPolicy: 'EXPENSIVE_FREE' | 'CHEAPEST_FREE' | 'SELECTION_ORDER',
+//   defaultModifierIds: string[],     // pre-checked on first render
+//   modifiers: Array<{
+//     id: 'm_olive',
+//     name: 'Olives',
+//     priceDelta: '5.00',             // DECIMAL STRING — never JSON Number
+//     position: 0,
+//     isDefault: false,               // pre-check this option even if not in defaultModifierIds
+//     available: true,                // false → "sold out", disabled in UI
+//     allergens?: Allergen[],         // optional chips
+//     referencedProductId?: string,   // nested-combo target (depth ≤ 3)
+//   }>,
+// }
+\`\`\`
+
+**Money fields are strings.** \`priceDelta\` is \`"5.00"\` (or \`"-2.00"\` for downsell modifiers — see below). Use \`parseFloat()\` for display arithmetic; never compute the line total client-side — the server runs the free-allocation policy and returns the final \`unitPrice\` snapshot on the cart line.
+
+### Render: SINGLE → radio, MULTIPLE → checkbox
+
+Walk \`groups\` and pick the input type by \`selectionType\`. Sort modifiers by \`position\`.
+
+\`\`\`typescript
+for (const group of groups) {
+  if (group.max === 0) continue; // disabled-for-variant convention — skip entirely
+  const inputType = group.selectionType === 'SINGLE' ? 'radio' : 'checkbox';
+  const sorted = [...group.modifiers].sort((a, b) => a.position - b.position);
+  // Render fieldset → legend with name + " *" if required → list of sorted options.
+  // Each option: input(type=inputType, name=group.id, value=modifier.id),
+  // disabled when modifier.available === false, with a "Sold out" badge.
+}
+\`\`\`
+
+When \`group.freeQuantity > 0\`, show a running counter so the customer understands the rule:
+\`\`\`
+{Math.min(picks.length, group.freeQuantity)} of {group.freeQuantity} free
+\`\`\`
+
+### Initial state
+
+Honor \`defaultModifierIds\` first (per-attach defaults set by the merchant for this product/variant), falling back to \`modifier.isDefault\` flags when the group has no per-attach defaults. Filter sold-out modifiers out of the initial picks. For SINGLE groups, cap to one.
+
+### Pass selections on add-to-cart
+
+\`\`\`typescript
+const selections: ModifierSelection[] = [
+  { modifierGroupId: 'mg_bread',    modifierIds: ['m_thick'] },
+  { modifierGroupId: 'mg_toppings', modifierIds: ['m_olive', 'm_mushroom', 'm_bacon', 'm_egg'] },
+];
+
+await client.smartAddToCart({
+  productId: product.id,
+  variantId: selectedVariant?.id,
+  quantity: 1,
+  selections,
+});
+\`\`\`
+
+\`modifierIds\` is in **click-order** — the server uses this for the \`SELECTION_ORDER\` free-allocation policy. The cart response surfaces a per-line snapshot:
+
+\`\`\`typescript
+// cart.items[i].modifiers — same shape as ModifierSelection but with snapshot data
+[
+  { modifierId: 'm_olive',    name: 'Olives',     priceDelta: '5.00', freeApplied: true  },
+  { modifierId: 'm_mushroom', name: 'Mushrooms',  priceDelta: '5.00', freeApplied: true  },
+  { modifierId: 'm_bacon',    name: 'Bacon',      priceDelta: '7.00', freeApplied: true  },
+  { modifierId: 'm_egg',      name: 'Egg',        priceDelta: '6.00', freeApplied: false },
+]
+// + cart.items[i].modifiersTotal — sum of paid (non-free) deltas as a decimal string
+\`\`\`
+
+\`freeApplied: true\` means the modifier consumed a free slot — render with a "free" badge in the cart UI.
+
+### Editing selections after add-to-cart (idempotent)
+
+\`PATCH /cart/items/:id\` with a fresh \`selections\` array **replaces** the line's modifiers atomically — the server deletes old \`CartItemModifier\` rows and recreates them inside the same transaction. Omit \`selections\` from the body to leave them unchanged (e.g., quantity-only update).
+
+\`\`\`typescript
+await client.updateCartItem(cart.id, itemId, {
+  quantity: 1,
+  selections: [{ modifierGroupId: 'mg_toppings', modifierIds: ['m_olive', 'm_mushroom'] }],
+});
+\`\`\`
+
+### Validation envelope
+
+When the payload is invalid the server returns HTTP 400 with a structured envelope. The SDK exposes it on \`BrainerceError.details\`:
+
+\`\`\`typescript
+try {
+  await client.smartAddToCart({ productId, quantity: 1, selections });
+} catch (err) {
+  const e = err as { statusCode?: number; details?: { code?: string; errors?: Array<{ code: string; message: string; modifierGroupId?: string; modifierId?: string }> } };
+  if (e.statusCode === 400 && e.details?.code === 'MODIFIER_VALIDATION_FAILED') {
+    for (const issue of e.details.errors ?? []) {
+      // issue.code is one of: REQUIRED_GROUP_MISSING | MIN_SELECTIONS_NOT_MET |
+      // MAX_SELECTIONS_EXCEEDED | SINGLE_GROUP_MULTIPLE_PICKS | UNKNOWN_MODIFIER |
+      // UNKNOWN_GROUP | MODIFIER_DISABLED_FOR_VARIANT | MODIFIER_NOT_AVAILABLE |
+      // NESTED_DEPTH_EXCEEDED | NESTED_REQUIRES_PRODUCT_REF | INVALID_PRICE_DELTA |
+      // MODIFIER_PRICE_FLOOR_VIOLATED
+      console.error(issue.message);
+    }
+  }
+}
+\`\`\`
+
+Special case: \`MODIFIER_PRICE_FLOOR_VIOLATED\` fires when downsell modifiers (negative \`priceDelta\`) would push \`unitPrice\` below \`0\`. The server reports a generic message — internals never leak — so show a friendly "Cannot apply more discounts on this item" and let the customer remove a downsell.
+
+### Disable-for-variant convention (PRD §7.2.2)
+
+The merchant can hide a group entirely for one variant by setting \`maxOverride: 0\` on a per-variant attachment. The product response then returns the group with \`max: 0\` for that variant. **Skip it entirely** — do not render, do not include in selections. The validator silently skips groups with \`effectiveMax === 0\` on the cart side.
+
+### Common mistakes
+
+- Treating \`priceDelta\` as a number → arithmetic precision bugs. Always strings; use \`parseFloat\` only at display time.
+- Computing the line total client-side → diverges from the server's free-allocation. Render the server's \`unitPrice\` / \`modifiers[]\` / \`modifiersTotal\` instead.
+- Rendering a group with \`max: 0\` → it's the variant-disable signal; treat as absent.
+- Showing \`internalName\` on a public storefront → it is **never** present in storefront responses; if your code is reading it, you're using an admin endpoint by accident.
+- Building \`selections\` keyed by \`modifier.name\` → must be \`modifierGroupId\` + \`modifierIds[]\` (the IDs, not names).
+- Sending \`modifiers\` instead of \`selections\` on add-to-cart → \`modifiers\` is the response field; the request key is \`selections\`.
+
+### Restaurant features (advanced)
+
+Allergens (informational chips), scheduled availability windows, nested combos (depth ≤ 3 via \`nestedByModifierId\`), and downsell modifiers (negative \`priceDelta\`) are all built on the same data model. See INTEGRATION-OPTIONAL.md "Restaurant / build-your-own products" for those flows.`;
+}
+
+// ---------------------------------------------------------------------------
 // 10. Inventory & Reservations
 // ---------------------------------------------------------------------------
 export function getInventorySection(): string {
@@ -2406,6 +2560,8 @@ export function getSectionByTopic(topic: string, connectionId?: string, currency
       return getRecommendationsSection();
     case 'product-customization-fields':
       return getProductCustomizationFieldsSection();
+    case 'modifier-groups':
+      return getModifierGroupsSection();
     case 'tax':
       return getTaxDisplaySection(cur);
     case 'i18n':
@@ -2483,6 +2639,10 @@ export function getSectionByTopic(topic: string, connectionId?: string, currency
         '---',
         '',
         getProductCustomizationFieldsSection(),
+        '',
+        '---',
+        '',
+        getModifierGroupsSection(),
         '',
         '---',
         '',

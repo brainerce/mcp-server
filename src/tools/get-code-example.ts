@@ -27,6 +27,9 @@ export const GET_CODE_EXAMPLE_SCHEMA = {
       'search-autocomplete-debounce',
       'i18n-set-locale',
       'order-history-full',
+      'modifier-groups-render',
+      'cart-add-with-selections',
+      'modifier-validation-error-handling',
     ])
     .describe('The SDK operation to get a snippet for.'),
 };
@@ -475,6 +478,263 @@ for (const order of orders) {
 // All sections above are conditional. Absent data = section not rendered —
 // never show empty placeholders. The create-brainerce-store template's
 // src/components/account/order-history.tsx is the reference implementation.`,
+
+  'modifier-groups-render': `// Render modifier groups on the product detail page (toppings / sauce /
+// build-your-own). The data lives on product.modifierGroups — only present
+// for restaurant / customizable products.
+import { useState } from 'react';
+import type { ModifierGroup, Product } from 'brainerce';
+
+function ModifierGroups({ product }: { product: Product }) {
+  const groups: ModifierGroup[] = product.modifierGroups ?? [];
+  if (groups.length === 0) return null; // not a customizable product
+
+  // Local state: selected modifier IDs per group, in click-order.
+  const [selections, setSelections] = useState<Record<string, string[]>>(() =>
+    buildInitialSelections(groups)
+  );
+
+  return (
+    <>
+      {groups.map((group) => {
+        // PRD §7.2.2: max === 0 means "hidden for this variant" — skip entirely.
+        if (group.max === 0) return null;
+
+        const isSingle = group.selectionType === 'SINGLE';
+        const inputType = isSingle ? 'radio' : 'checkbox';
+        const sorted = [...group.modifiers].sort((a, b) => a.position - b.position);
+        const picks = selections[group.id] ?? [];
+        const usedFree = Math.min(picks.length, group.freeQuantity);
+
+        const toggle = (modifierId: string, checked: boolean) => {
+          setSelections((prev) => {
+            const cur = prev[group.id] ?? [];
+            if (isSingle) return { ...prev, [group.id]: checked ? [modifierId] : [] };
+            if (checked) {
+              if (group.max != null && cur.length >= group.max) return prev; // at cap
+              return { ...prev, [group.id]: [...cur, modifierId] };
+            }
+            return { ...prev, [group.id]: cur.filter((id) => id !== modifierId) };
+          });
+        };
+
+        return (
+          <fieldset key={group.id}>
+            <legend>
+              {group.name}{group.required && ' *'}
+            </legend>
+            {group.freeQuantity > 0 && (
+              <p>{usedFree} of {group.freeQuantity} free</p>
+            )}
+            {sorted.map((m) => (
+              <label key={m.id}>
+                <input
+                  type={inputType}
+                  name={\`mg-\${group.id}\`}
+                  value={m.id}
+                  checked={picks.includes(m.id)}
+                  disabled={!m.available}
+                  onChange={(e) => toggle(m.id, e.target.checked)}
+                />
+                {m.name}
+                {parseFloat(m.priceDelta) !== 0 && (
+                  <span> {parseFloat(m.priceDelta) > 0 ? '+' : ''}{m.priceDelta}</span>
+                )}
+                {!m.available && <span> (Sold out)</span>}
+              </label>
+            ))}
+          </fieldset>
+        );
+      })}
+    </>
+  );
+}
+
+// Initial state: prefer per-attach defaultModifierIds; fall back to
+// modifier.isDefault flags. Filter sold-out modifiers.
+function buildInitialSelections(groups: ModifierGroup[]): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const group of groups) {
+    if (group.max === 0) continue;
+    const fromAttach = group.defaultModifierIds ?? [];
+    const fromIsDefault = group.modifiers
+      .filter((m) => m.isDefault && m.available)
+      .map((m) => m.id);
+    const merged =
+      fromAttach.length > 0
+        ? fromAttach.filter((id) => group.modifiers.some((m) => m.id === id && m.available))
+        : fromIsDefault;
+    const capped = group.selectionType === 'SINGLE' ? merged.slice(0, 1) : merged;
+    if (capped.length > 0) out[group.id] = capped;
+  }
+  return out;
+}
+
+// PRICE-DELTA RULES:
+// - "5.00"  → +$5 added to unit price
+// - "-2.00" → downsell: subtracts $2; never consumes a free slot
+// - "0.00"  → free option; render no price label
+// Server enforces unitPrice >= 0; rejects negative deltas combined with
+// referencedProductId. Do NOT compute the line total client-side — the
+// server runs free-allocation and returns cart.items[i].unitPrice.`,
+
+  'cart-add-with-selections': `// Pass modifier-group selections on add-to-cart. The server validates
+// against the effective rules and computes the final unitPrice (base +
+// paid modifiers, after the free-allocation policy runs).
+import { client } from './brainerce';
+import type { ModifierSelection } from 'brainerce';
+
+async function addPizzaToCart(
+  productId: string,
+  variantId: string,
+  selectionsByGroup: Record<string, string[]>
+) {
+  // Adapter: shape used in component state → wire format the SDK accepts.
+  const selections: ModifierSelection[] = Object.entries(selectionsByGroup)
+    .filter(([, modifierIds]) => modifierIds.length > 0)
+    .map(([modifierGroupId, modifierIds]) => ({ modifierGroupId, modifierIds }));
+
+  // modifierIds is in CLICK-ORDER — used by the SELECTION_ORDER free-allocation
+  // policy. Don't sort it; preserve the order the customer clicked.
+
+  const cart = await client.smartAddToCart({
+    productId,
+    variantId,
+    quantity: 1,
+    selections,
+  });
+
+  // Read the snapshot back off the new cart line.
+  const line = cart.items[cart.items.length - 1];
+  // line.modifiers  → CartItemModifierLine[] with { modifierId, name, priceDelta, freeApplied }
+  // line.modifiersTotal → decimal string of paid (non-free) deltas
+  // line.unitPrice  → final unit price including all paid modifiers
+  console.log('Free applied:', line.modifiers?.filter((m) => m.freeApplied).map((m) => m.name));
+}
+
+// EDITING SELECTIONS LATER (PRD §7.2.3 — idempotent replacement):
+// PATCH the cart item with a fresh selections array. The server deletes ALL
+// existing CartItemModifier rows and recreates them in the same transaction.
+// To leave selections untouched (e.g., quantity-only update), omit them.
+async function changeToppings(cartId: string, itemId: string, newToppingIds: string[]) {
+  await client.updateCartItem(cartId, itemId, {
+    quantity: 1,
+    selections: [{ modifierGroupId: 'mg_toppings', modifierIds: newToppingIds }],
+  });
+}
+
+// NESTED COMBOS (depth ≤ 3): when a picked modifier carries
+// referencedProductId, fetch that product's own modifierGroups, collect the
+// nested selections, and pass them keyed by the PARENT modifier id.
+async function addCombo(productId: string, mainBurger: string) {
+  await client.smartAddToCart({
+    productId,
+    quantity: 1,
+    selections: [
+      { modifierGroupId: 'mg_main',  modifierIds: [mainBurger] }, // the burger
+      { modifierGroupId: 'mg_drink', modifierIds: ['m_cola'] },
+    ],
+    nestedByModifierId: {
+      [mainBurger]: [
+        { modifierGroupId: 'mg_doneness', modifierIds: ['m_medium'] },
+        { modifierGroupId: 'mg_cheese',   modifierIds: ['m_cheddar'] },
+      ],
+    },
+  });
+}`,
+
+  'modifier-validation-error-handling': `// Surface MODIFIER_VALIDATION_FAILED to the user. The SDK throws
+// BrainerceError on HTTP 400; the structured envelope is on .details.
+import { client } from './brainerce';
+import type { ModifierSelection } from 'brainerce';
+
+interface ModifierValidationError {
+  code:
+    | 'REQUIRED_GROUP_MISSING'
+    | 'MIN_SELECTIONS_NOT_MET'
+    | 'MAX_SELECTIONS_EXCEEDED'
+    | 'SINGLE_GROUP_MULTIPLE_PICKS'
+    | 'UNKNOWN_MODIFIER'
+    | 'UNKNOWN_GROUP'
+    | 'MODIFIER_DISABLED_FOR_VARIANT'
+    | 'MODIFIER_NOT_AVAILABLE'
+    | 'NESTED_DEPTH_EXCEEDED'
+    | 'NESTED_REQUIRES_PRODUCT_REF'
+    | 'INVALID_PRICE_DELTA'
+    | 'MODIFIER_PRICE_FLOOR_VIOLATED';
+  message: string;
+  modifierGroupId?: string;
+  modifierId?: string;
+}
+
+async function tryAddToCart(productId: string, selections: ModifierSelection[]) {
+  try {
+    await client.smartAddToCart({ productId, quantity: 1, selections });
+    return { ok: true as const };
+  } catch (err) {
+    const e = err as {
+      statusCode?: number;
+      details?: { code?: string; errors?: ModifierValidationError[] };
+    };
+
+    if (e.statusCode === 400 && e.details?.code === 'MODIFIER_VALIDATION_FAILED') {
+      // Surface each issue inline. groupId / modifierId let you highlight the
+      // specific control the customer needs to fix.
+      const issues = e.details.errors ?? [];
+      const messages = issues.map((i) => formatIssue(i));
+      return { ok: false as const, issues, messages };
+    }
+
+    // Some other error (network, 500, etc.) — re-throw to a generic handler.
+    throw err;
+  }
+}
+
+function formatIssue(issue: ModifierValidationError): string {
+  switch (issue.code) {
+    case 'REQUIRED_GROUP_MISSING':
+      return 'Please pick at least one option from this group.';
+    case 'MIN_SELECTIONS_NOT_MET':
+    case 'MAX_SELECTIONS_EXCEEDED':
+    case 'SINGLE_GROUP_MULTIPLE_PICKS':
+      return issue.message; // server's message already says "Pick at least N" / "Pick at most N"
+    case 'UNKNOWN_MODIFIER':
+    case 'UNKNOWN_GROUP':
+    case 'MODIFIER_DISABLED_FOR_VARIANT':
+    case 'MODIFIER_NOT_AVAILABLE':
+      // The catalog moved under us — refetch the product and ask the customer
+      // to re-pick. These codes mean the option simply isn't valid anymore.
+      return 'This option is no longer available — please refresh.';
+    case 'NESTED_DEPTH_EXCEEDED':
+    case 'NESTED_REQUIRES_PRODUCT_REF':
+      return issue.message; // bug in your renderer — never go past 3 levels
+    case 'INVALID_PRICE_DELTA':
+      return issue.message; // shouldn't happen for SDK callers — server-validated on save
+    case 'MODIFIER_PRICE_FLOOR_VIOLATED':
+      // The server reports a generic message — internals never leak. Show a
+      // friendly error and let the customer remove a downsell.
+      return 'Cannot apply more discounts on this item.';
+  }
+}
+
+// CLIENT-SIDE PRE-FLIGHT (UX):
+// You can mirror these checks before calling addToCart to give faster
+// feedback, but the SERVER is authoritative. Always treat the 400 envelope
+// as the source of truth.
+function preflightSelections(
+  groups: { id: string; name: string; min: number; max?: number | null; required: boolean; selectionType: 'SINGLE' | 'MULTIPLE'; }[],
+  selections: Record<string, string[]>
+): string | null {
+  for (const g of groups) {
+    if (g.max === 0) continue; // disabled-for-variant
+    const picks = selections[g.id] ?? [];
+    if (g.required && picks.length === 0) return \`\${g.name} is required\`;
+    if (picks.length < g.min) return \`Pick at least \${g.min} from \${g.name}\`;
+    if (g.max != null && picks.length > g.max) return \`Pick at most \${g.max} from \${g.name}\`;
+    if (g.selectionType === 'SINGLE' && picks.length > 1) return \`Only one option allowed in \${g.name}\`;
+  }
+  return null;
+}`,
 };
 
 export async function handleGetCodeExample(args: { operation: string }) {
