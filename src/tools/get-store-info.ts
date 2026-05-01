@@ -4,15 +4,38 @@ import { resolveStoreInfo, getCandidateApiUrls } from '../utils/fetch-store-info
 export const GET_STORE_INFO_NAME = 'get-store-info';
 
 export const GET_STORE_INFO_DESCRIPTION =
-  'Fetch live store information from the Brainerce API using a connection ID. Returns the channel display name (what the user sees in their dashboard), parent store name, currency, and language. Use this to personalize the store being built — prefer the channel name for user-facing text since a single Brainerce store can have multiple sales channels.';
+  'Fetch live store information from the Brainerce API using a sales channel ID. Returns the channel display name (what the user sees in their dashboard), parent store name, currency, and language. Use this to personalize the store being built — prefer the channel name for user-facing text since a single Brainerce store can have multiple sales channels.';
 
 export const GET_STORE_INFO_SCHEMA = {
-  connectionId: z.string().describe('Vibe-coded connection ID (starts with vc_)'),
+  salesChannelId: z
+    .string()
+    .optional()
+    .describe('Sales channel ID (starts with vc_)'),
+  /** @deprecated alias of salesChannelId */
+  connectionId: z
+    .string()
+    .optional()
+    .describe('Deprecated alias of salesChannelId — kept for backwards compat'),
 };
 
-export async function handleGetStoreInfo(args: { connectionId: string }) {
+export async function handleGetStoreInfo(args: {
+  salesChannelId?: string;
+  connectionId?: string;
+}) {
+  const id = args.salesChannelId ?? args.connectionId;
+  if (!id) {
+    return {
+      content: [{ type: 'text' as const, text: 'Error: salesChannelId is required' }],
+      isError: true,
+    };
+  }
+  if (!args.salesChannelId && args.connectionId) {
+    console.warn(
+      'get-store-info: `connectionId` is deprecated — use `salesChannelId` instead'
+    );
+  }
   try {
-    const resolved = await resolveStoreInfo(args.connectionId, getCandidateApiUrls());
+    const resolved = await resolveStoreInfo(id, getCandidateApiUrls());
     return {
       content: [
         {
@@ -25,7 +48,8 @@ export async function handleGetStoreInfo(args: { connectionId: string }) {
               storeName: resolved.info.storeName,
               currency: resolved.info.currency,
               language: resolved.info.language,
-              connectionId: args.connectionId,
+              salesChannelId: id,
+              connectionId: id,
               apiBaseUrl: resolved.apiBaseUrl,
             },
             null,

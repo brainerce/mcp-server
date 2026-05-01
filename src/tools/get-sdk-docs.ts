@@ -30,10 +30,15 @@ export const GET_SDK_DOCS_SCHEMA = {
       'all',
     ])
     .describe('The SDK documentation topic to retrieve'),
+  salesChannelId: z
+    .string()
+    .optional()
+    .describe('Sales channel ID (starts with vc_). Used to personalize setup code.'),
+  /** @deprecated alias of salesChannelId */
   connectionId: z
     .string()
     .optional()
-    .describe('Vibe-coded connection ID (starts with vc_). Used to personalize setup code.'),
+    .describe('Deprecated alias of salesChannelId — kept for backwards compat'),
   currency: z
     .string()
     .optional()
@@ -42,10 +47,17 @@ export const GET_SDK_DOCS_SCHEMA = {
 
 export async function handleGetSdkDocs(args: {
   topic: string;
+  salesChannelId?: string;
   connectionId?: string;
   currency?: string;
 }) {
-  const content = getSectionByTopic(args.topic, args.connectionId, args.currency);
+  const id = args.salesChannelId ?? args.connectionId;
+  if (!args.salesChannelId && args.connectionId) {
+    console.warn(
+      'get-sdk-docs: `connectionId` is deprecated — use `salesChannelId` instead'
+    );
+  }
+  const content = getSectionByTopic(args.topic, id, args.currency);
   return {
     content: [{ type: 'text' as const, text: content }],
   };

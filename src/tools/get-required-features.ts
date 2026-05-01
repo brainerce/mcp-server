@@ -8,15 +8,20 @@ import { getCandidateApiUrls } from '../utils/fetch-store-info.js';
 export const GET_REQUIRED_FEATURES_NAME = 'get-required-features';
 
 export const GET_REQUIRED_FEATURES_DESCRIPTION =
-  'Get the functional coverage checklist for a Brainerce store. Returns user-capability-level features (what users must be able to do) rather than pages or file paths. Every feature marked mandatory must exist in the finished build, even when the underlying capability is currently disabled — those features auto-hide and store owners enable them later. Pass a connectionId to tune the checklist to the live store; without it, returns the generic complete-store checklist.';
+  'Get the functional coverage checklist for a Brainerce store. Returns user-capability-level features (what users must be able to do) rather than pages or file paths. Every feature marked mandatory must exist in the finished build, even when the underlying capability is currently disabled — those features auto-hide and store owners enable them later. Pass a salesChannelId to tune the checklist to the live store; without it, returns the generic complete-store checklist.';
 
 export const GET_REQUIRED_FEATURES_SCHEMA = {
-  connectionId: z
+  salesChannelId: z
     .string()
     .optional()
     .describe(
-      'Vibe-coded connection ID (starts with vc_). Optional — without it, returns the generic checklist.'
+      'Sales channel ID (starts with vc_). Optional — without it, returns the generic checklist.'
     ),
+  /** @deprecated alias of salesChannelId */
+  connectionId: z
+    .string()
+    .optional()
+    .describe('Deprecated alias of salesChannelId — kept for backwards compat'),
 };
 
 type Mandatory = 'mandatory' | 'conditional';
@@ -297,11 +302,20 @@ function renderCapabilitiesSummary(caps: StoreCapabilities): string {
   return lines.join('\n');
 }
 
-export async function handleGetRequiredFeatures(args: { connectionId?: string }) {
+export async function handleGetRequiredFeatures(args: {
+  salesChannelId?: string;
+  connectionId?: string;
+}) {
+  const id = args.salesChannelId ?? args.connectionId;
+  if (!args.salesChannelId && args.connectionId) {
+    console.warn(
+      'get-required-features: `connectionId` is deprecated — use `salesChannelId` instead'
+    );
+  }
   let caps: StoreCapabilities | null = null;
-  if (args.connectionId) {
+  if (id) {
     try {
-      const resolved = await resolveStoreCapabilities(args.connectionId, getCandidateApiUrls());
+      const resolved = await resolveStoreCapabilities(id, getCandidateApiUrls());
       caps = resolved.capabilities;
     } catch {
       caps = null;
@@ -315,9 +329,9 @@ export async function handleGetRequiredFeatures(args: { connectionId?: string })
 
   if (caps) {
     sections.push(renderCapabilitiesSummary(caps));
-  } else if (args.connectionId) {
+  } else if (id) {
     sections.push(
-      `## Live store capabilities\n\nCould not fetch live capabilities for \`${args.connectionId}\`. Proceeding with the generic checklist. Call \`get-store-capabilities\` separately if you want a targeted checklist.`
+      `## Live store capabilities\n\nCould not fetch live capabilities for \`${id}\`. Proceeding with the generic checklist. Call \`get-store-capabilities\` separately if you want a targeted checklist.`
     );
   }
 

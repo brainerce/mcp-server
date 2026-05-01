@@ -5,10 +5,18 @@ import { getCandidateApiUrls } from '../utils/fetch-store-info.js';
 export const GET_STORE_CAPABILITIES_NAME = 'get-store-capabilities';
 
 export const GET_STORE_CAPABILITIES_DESCRIPTION =
-  'Get live store capabilities and configured features for a vibe-coded connection. Returns what payment providers, OAuth, shipping, discounts, and other features are set up. Use this to discover what your store supports and what pages/components to build.';
+  'Get live store capabilities and configured features for a sales channel. Returns what payment providers, OAuth, shipping, discounts, and other features are set up. Use this to discover what your store supports and what pages/components to build.';
 
 export const GET_STORE_CAPABILITIES_SCHEMA = {
-  connectionId: z.string().describe('Vibe-coded connection ID (starts with vc_)'),
+  salesChannelId: z
+    .string()
+    .optional()
+    .describe('Sales channel ID (starts with vc_)'),
+  /** @deprecated alias of salesChannelId */
+  connectionId: z
+    .string()
+    .optional()
+    .describe('Deprecated alias of salesChannelId — kept for backwards compat'),
 };
 
 function formatCapabilities(caps: StoreCapabilities): string {
@@ -158,7 +166,7 @@ function formatCapabilities(caps: StoreCapabilities): string {
 
   if (suggestions.length === 0) {
     suggestions.push(
-      'Start by building the required features. Use get-required-features with this connectionId for the checklist.'
+      'Start by building the required features. Use get-required-features with this salesChannelId for the checklist.'
     );
   }
 
@@ -167,9 +175,24 @@ function formatCapabilities(caps: StoreCapabilities): string {
   return lines.join('\n');
 }
 
-export async function handleGetStoreCapabilities(args: { connectionId: string }) {
+export async function handleGetStoreCapabilities(args: {
+  salesChannelId?: string;
+  connectionId?: string;
+}) {
+  const id = args.salesChannelId ?? args.connectionId;
+  if (!id) {
+    return {
+      content: [{ type: 'text' as const, text: 'Error: salesChannelId is required' }],
+      isError: true,
+    };
+  }
+  if (!args.salesChannelId && args.connectionId) {
+    console.warn(
+      'get-store-capabilities: `connectionId` is deprecated — use `salesChannelId` instead'
+    );
+  }
   try {
-    const resolved = await resolveStoreCapabilities(args.connectionId, getCandidateApiUrls());
+    const resolved = await resolveStoreCapabilities(id, getCandidateApiUrls());
     return {
       content: [{ type: 'text' as const, text: formatCapabilities(resolved.capabilities) }],
     };

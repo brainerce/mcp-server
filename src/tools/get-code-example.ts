@@ -39,7 +39,10 @@ const SNIPPETS: Record<string, string> = {
 import { BrainerceClient } from 'brainerce';
 
 export const client = new BrainerceClient({
-  connectionId: process.env.BRAINERCE_CONNECTION_ID!, // vc_*
+  // Read either env var name (the new one is preferred; the old one is a soft
+  // alias kept for backwards compatibility — both are accepted by the SDK).
+  salesChannelId:
+    process.env.BRAINERCE_SALES_CHANNEL_ID! ?? process.env.BRAINERCE_CONNECTION_ID!, // vc_*
 });
 
 // If the store has i18n enabled, set the locale at app start based on
