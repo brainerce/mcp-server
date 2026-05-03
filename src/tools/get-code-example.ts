@@ -30,6 +30,8 @@ export const GET_CODE_EXAMPLE_SCHEMA = {
       'modifier-groups-render',
       'cart-add-with-selections',
       'modifier-validation-error-handling',
+      'checkout-price-drift',
+      'cart-item-modifier-display',
     ])
     .describe('The SDK operation to get a snippet for.'),
 };
@@ -737,6 +739,163 @@ function preflightSelections(
     if (g.selectionType === 'SINGLE' && picks.length > 1) return \`Only one option allowed in \${g.name}\`;
   }
   return null;
+}`,
+
+  'checkout-price-drift': `// PRICE_DRIFT — a product's price changed between add-to-cart and checkout.
+// The server returns HTTP 400 with code "PRICE_DRIFT" when it detects that
+// the stored unitPrice no longer matches the live price.
+//
+// Strategy: catch the error → show "prices updated" dialog →
+// call refreshCartSnapshots() to re-snapshot all live prices →
+// retry createCheckout once.
+
+import { client } from './brainerce-client';
+
+interface CheckoutOptions {
+  cartId: string;
+  shippingAddress: object;
+  shippingMethodId: string;
+  paymentProviderId: string;
+}
+
+async function createCheckoutSafe(opts: CheckoutOptions) {
+  try {
+    return await client.createCheckout({
+      cartId: opts.cartId,
+      shippingAddress: opts.shippingAddress,
+      shippingMethodId: opts.shippingMethodId,
+      paymentProviderId: opts.paymentProviderId,
+    });
+  } catch (err: unknown) {
+    if (!isApiError(err, 'PRICE_DRIFT')) throw err;
+
+    // Prices changed — refresh snapshots then retry once.
+    // refreshCartSnapshots updates every cart item's unitPrice to the current
+    // live price (base price + any modifier deltas) so the next checkout call
+    // will pass the drift guard.
+    await client.refreshCartSnapshots(opts.cartId);
+
+    // After refreshing, re-fetch the cart so your UI shows the updated prices
+    // before you retry, giving the customer a chance to review.
+    const updatedCart = await client.getCart(opts.cartId);
+
+    // Signal to the UI layer that prices changed so it can show a dialog.
+    throw Object.assign(new Error('PRICES_UPDATED'), {
+      code: 'PRICES_UPDATED',
+      updatedCart,
+    });
+  }
+}
+
+function isApiError(err: unknown, code: string): boolean {
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    'code' in err &&
+    (err as { code: string }).code === code
+  );
+}
+
+// --- UI integration example (framework-neutral) ---
+//
+// async function handlePlaceOrder() {
+//   try {
+//     const checkout = await createCheckoutSafe({ cartId, ... });
+//     router.push(\`/order-confirmation?checkoutId=\${checkout.id}\`);
+//   } catch (err: unknown) {
+//     if (isApiError(err, 'PRICES_UPDATED')) {
+//       const { updatedCart } = err as { updatedCart: Cart };
+//       showPricesUpdatedDialog(updatedCart); // show diff, let user confirm
+//       return;
+//     }
+//     showGenericError(err);
+//   }
+// }
+//
+// The dialog should:
+//   1. Show which items changed price (compare old vs new unitPrice)
+//   2. Offer "Continue with new prices" (calls createCheckoutSafe again)
+//      and "Go back to cart" (returns to cart page)
+//   3. NOT silently retry — the customer must acknowledge the price change.`,
+
+  'cart-item-modifier-display': `// Rendering cart items that have modifier selections.
+// Each cart item has a \`modifiers\` array — each entry records the modifier
+// name, the price delta at time of add-to-cart, and whether it was free
+// (inside the group's freeQuantity allowance).
+//
+// Typical display:
+//   Margherita                         ₪45.00
+//     Extra cheese +₪5.00
+//     Mushrooms     free
+//     No onions     —
+//   ─────────────────────────────────────────
+//   Base ₪45.00 + Modifiers ₪5.00 = ₪50.00
+
+import { formatPrice } from 'brainerce';
+
+interface CartItemModifier {
+  modifierId: string;
+  name: string;
+  priceDeltaAtTime: number; // in store currency units, e.g. 5.00
+  freeApplied: boolean;     // true when inside the group's freeQuantity
+}
+
+interface CartItem {
+  id: string;
+  name: string;
+  unitPrice: number;        // base + all chargeable modifier deltas, as stored
+  quantity: number;
+  modifiers?: CartItemModifier[];
+  currency: string;         // e.g. 'ILS', 'USD'
+}
+
+function renderCartItem(item: CartItem): string {
+  const currency = item.currency;
+  const lines: string[] = [];
+
+  lines.push(\`\${item.name}  \${formatPrice(item.unitPrice, { currency })}\`);
+
+  const chargeableModifiers = (item.modifiers ?? []).filter(
+    (m) => !m.freeApplied && m.priceDeltaAtTime !== 0
+  );
+  const freeModifiers = (item.modifiers ?? []).filter((m) => m.freeApplied);
+  const zeroModifiers = (item.modifiers ?? []).filter(
+    (m) => !m.freeApplied && m.priceDeltaAtTime === 0
+  );
+
+  for (const m of chargeableModifiers) {
+    const sign = m.priceDeltaAtTime > 0 ? '+' : '';
+    lines.push(\`  \${m.name}  \${sign}\${formatPrice(m.priceDeltaAtTime, { currency })}\`);
+  }
+  for (const m of freeModifiers) {
+    lines.push(\`  \${m.name}  free\`);
+  }
+  for (const m of zeroModifiers) {
+    lines.push(\`  \${m.name}  —\`);
+  }
+
+  // Price breakdown: only show when there are chargeable modifiers
+  const modifiersTotal = chargeableModifiers.reduce(
+    (sum, m) => sum + m.priceDeltaAtTime,
+    0
+  );
+  if (modifiersTotal !== 0) {
+    // unitPrice already includes modifiers — derive base for display only
+    const basePrice = item.unitPrice - modifiersTotal;
+    const base = formatPrice(basePrice, { currency }) as string;
+    const mods = formatPrice(modifiersTotal, { currency }) as string;
+    const total = formatPrice(item.unitPrice, { currency }) as string;
+    lines.push(\`Base \${base} + Modifiers \${mods} = \${total}\`);
+  }
+
+  return lines.join('\\n');
+}
+
+// IMPORTANT: unitPrice already includes all chargeable modifier deltas.
+// Do NOT add modifier prices on top of unitPrice when computing line totals —
+// multiply unitPrice × quantity directly.
+function lineTotal(item: CartItem): number {
+  return item.unitPrice * item.quantity;
 }`,
 };
 
