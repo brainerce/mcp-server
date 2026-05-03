@@ -1465,7 +1465,6 @@ const groups: ModifierGroup[] = product.modifierGroups ?? [];
 //     position: 0,
 //     isDefault: false,               // pre-check this option even if not in defaultModifierIds
 //     available: true,                // false → "sold out", disabled in UI
-//     allergens?: Allergen[],         // optional chips
 //     referencedProductId?: string,   // nested-combo target (depth ≤ 3)
 //   }>,
 // }

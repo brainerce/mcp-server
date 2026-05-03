@@ -831,14 +831,6 @@ export type ModifierSelectionType = 'SINGLE' | 'MULTIPLE';
 
 export type FreeAllocationPolicy = 'EXPENSIVE_FREE' | 'CHEAPEST_FREE' | 'SELECTION_ORDER';
 
-export interface Allergen {
-  id: string;
-  code: string;          // canonical lowercase: 'gluten' | 'dairy' | …
-  name: string;
-  iconUrl?: string;
-  translations?: Record<string, { name?: string }>;
-}
-
 export interface Modifier {
   id: string;
   name: string;
@@ -852,7 +844,6 @@ export interface Modifier {
   isDefault: boolean;
   /** false = sold out — disable in UI with a "Sold out" badge. */
   available: boolean;
-  allergens?: Allergen[];
   /** Nested combo: opens a sub-flow; depth ≤ 3 enforced server-side. */
   referencedProductId?: string;
   translations?: Record<string, { name?: string; description?: string }>;
