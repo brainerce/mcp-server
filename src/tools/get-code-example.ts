@@ -581,7 +581,26 @@ function buildInitialSelections(groups: ModifierGroup[]): Record<string, string[
 // - "0.00"  → free option; render no price label
 // Server enforces unitPrice >= 0; rejects negative deltas combined with
 // referencedProductId. Do NOT compute the line total client-side — the
-// server runs free-allocation and returns cart.items[i].unitPrice.`,
+// server runs free-allocation and returns cart.items[i].unitPrice.
+
+// METADATA (builder hints — no effect on pricing or validation):
+// Both modifier.metadata and group.metadata are free-form JSON set by the
+// merchant in the dashboard or via API. Use them to drive custom UI:
+//
+//   if (group.metadata?.ui === 'half-whole-selector') {
+//     // render left/right placement toggle instead of plain checkbox
+//   }
+//   if (modifier.metadata?.allowHalf) {
+//     // show "Half / Whole" sub-option after the modifier is checked
+//   }
+//   const icon = modifier.metadata?.icon as string | undefined;
+//   // render <img src={\`/icons/\${icon}.svg\`} /> next to the modifier name
+//
+// Half/whole pricing pattern (no native placement field — use sibling modifiers):
+//   { name: 'Olives (half)',  priceDelta: '2.50', metadata: { family: 'olives', placement: 'half' } }
+//   { name: 'Olives (whole)', priceDelta: '5.00', metadata: { family: 'olives', placement: 'whole' } }
+// Hide both raw rows; instead show one "Olives" row with a half/whole toggle,
+// then add the correct sibling modifier to the selection.`,
 
   'cart-add-with-selections': `// Pass modifier-group selections on add-to-cart. The server validates
 // against the effective rules and computes the final unitPrice (base +
