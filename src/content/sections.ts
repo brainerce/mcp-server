@@ -1458,7 +1458,6 @@ const groups: ModifierGroup[] = product.modifierGroups ?? [];
 //   required: boolean,
 //   freeAllocationPolicy: 'EXPENSIVE_FREE' | 'CHEAPEST_FREE' | 'SELECTION_ORDER',
 //   defaultModifierIds: string[],     // pre-checked on first render
-//   metadata?: Record<string, unknown>, // free-form builder hints — e.g. { ui: 'half-whole-selector' }
 //   modifiers: Array<{
 //     id: 'm_olive',
 //     name: 'Olives',
@@ -1467,13 +1466,8 @@ const groups: ModifierGroup[] = product.modifierGroups ?? [];
 //     isDefault: false,               // pre-check this option even if not in defaultModifierIds
 //     available: true,                // false → "sold out", disabled in UI
 //     referencedProductId?: string,   // nested-combo target (depth ≤ 3)
-//     metadata?: Record<string, unknown>, // free-form builder hints — e.g. { icon: 'olive', allowHalf: true }
 //   }>,
 // }
-// modifier.metadata and group.metadata are set by the merchant and intended for storefront builder
-// use only — they have no effect on pricing or validation. Example custom use:
-//   if (modifier.metadata?.allowHalf) { /* show half/whole toggle */ }
-//   if (group.metadata?.ui === 'half-whole-selector') { /* render custom placement UI */ }
 \`\`\`
 
 **Money fields are strings.** \`priceDelta\` is \`"5.00"\` (or \`"-2.00"\` for downsell modifiers — see below). Use \`parseFloat()\` for display arithmetic; never compute the line total client-side — the server runs the free-allocation policy and returns the final \`unitPrice\` snapshot on the cart line.

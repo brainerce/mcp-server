@@ -847,8 +847,6 @@ export interface Modifier {
   /** Nested combo: opens a sub-flow; depth ≤ 3 enforced server-side. */
   referencedProductId?: string;
   translations?: Record<string, { name?: string; description?: string }>;
-  /** Free-form JSON for storefront builder hints (icon, color, allowHalf, family, etc.). Not used by pricing logic. */
-  metadata?: Record<string, unknown>;
 }
 
 export interface ModifierGroup {
@@ -878,8 +876,6 @@ export interface ModifierGroup {
   /** Effective default selections (after attachment-level overrides). */
   defaultModifierIds: string[];
   translations?: Record<string, { name?: string; description?: string }>;
-  /** Free-form JSON for storefront builder hints (ui, displayMode, sides, etc.). Not used by pricing logic. */
-  metadata?: Record<string, unknown>;
 }
 
 /** Customer-side selection payload — modifierIds in click-order. */
