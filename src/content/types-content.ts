@@ -32,7 +32,7 @@ interface Product {
     attributeId: string;
     attributeOptionId: string;
     platform: string;
-    attribute: { id: string; name: string; displayType?: 'DEFAULT' | 'COLOR_SWATCH' | 'IMAGE_SWATCH' } | null;
+    attribute: { id: string; name: string; displayType?: 'DEFAULT' | 'COLOR_SWATCH' | 'IMAGE_SWATCH' | 'MIXED_SWATCH' } | null;
     attributeOption: { id: string; name: string; value?: string | null; swatchColor?: string | null; swatchColor2?: string | null; swatchImageUrl?: string | null } | null;
   }>;
   createdAt: string;
@@ -41,6 +41,8 @@ interface Product {
 
 // Use getProductSwatches(product) to get grouped swatch data for storefront rendering.
 // Returns Array<{ attributeName, displayType, options: Array<{ name, swatchColor?, swatchColor2?, swatchImageUrl? }> }>
+// displayType rendering: COLOR_SWATCH → color circle (swatchColor/swatchColor2); IMAGE_SWATCH → image thumbnail (swatchImageUrl);
+// MIXED_SWATCH → per-option: render swatchImageUrl if set, else swatchColor if set, else text only.
 
 interface ProductImage {
   url: string;
@@ -844,6 +846,8 @@ export interface Modifier {
   isDefault: boolean;
   /** false = sold out — disable in UI with a "Sold out" badge. */
   available: boolean;
+  /** When true, never applied as a free selection — always charges priceDelta even when freeQuantity > 0 on the group. */
+  excludeFromFree?: boolean;
   /** Nested combo: opens a sub-flow; depth ≤ 3 enforced server-side. */
   referencedProductId?: string;
   translations?: Record<string, { name?: string; description?: string }>;

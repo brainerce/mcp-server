@@ -1492,6 +1492,8 @@ When \`group.freeQuantity > 0\`, show a running counter so the customer understa
 {Math.min(picks.length, group.freeQuantity)} of {group.freeQuantity} free
 \`\`\`
 
+Note: individual modifiers may have \`excludeFromFree: true\` — these are "premium" options that always charge their \`priceDelta\` and are never consumed by a free slot. Render them with a label like "premium" so customers know they are not eligible for the free allocation.
+
 ### Initial state
 
 Honor \`defaultModifierIds\` first (per-attach defaults set by the merchant for this product/variant), falling back to \`modifier.isDefault\` flags when the group has no per-attach defaults. Filter sold-out modifiers out of the initial picks. For SINGLE groups, cap to one.
