@@ -45,7 +45,7 @@ const FEATURES: Feature[] = [
     title: 'Browse, filter, and search products',
     description:
       'Users can list products with pagination, apply category / price / attribute / custom-field filters, sort by name / price / newest, and run a search with autocomplete. Custom-field filters surface metafield definitions whose filterable=true (SELECT, MULTI_SELECT, BOOLEAN). Must handle empty states and loading states.',
-    sdk: 'client.getProducts({ page, limit, filters, sort, metafields }), client.getPublicMetafieldDefinitions(), client.searchProducts(query)',
+    sdk: 'client.getProducts({ page, limit, filters, sort, metafields }), client.getPublicMetafieldDefinitions(), client.getSearchSuggestions(query)',
     mandatory: 'mandatory',
   },
   {
@@ -79,7 +79,7 @@ const FEATURES: Feature[] = [
     title: 'Apply and remove coupon codes',
     description:
       'Users can enter a coupon code, see it applied to the cart, see the discount amount, and remove it. Build the UI even if no coupons are configured today — it auto-hides.',
-    sdk: 'client.applyCoupon(code), client.removeCoupon()',
+    sdk: 'client.applyCoupon(cartId, code), client.removeCoupon(cartId)',
     mandatory: 'mandatory',
     capabilityFlag: 'hasCoupons',
     whenDisabledNote:
@@ -99,7 +99,7 @@ const FEATURES: Feature[] = [
     title: 'Complete a full checkout end-to-end',
     description:
       'Users can enter their address, pick a shipping rate, pick a payment provider, pay, and land on a confirmation page showing the real order. Displays checkout.lineItems (not cart.items) on the summary.',
-    sdk: 'client.setShippingAddress, client.setShippingMethod, client.getPaymentProviders, provider-specific confirm, client.handlePaymentSuccess, client.waitForOrder',
+    sdk: 'client.setShippingAddress (returns { checkout, rates }), client.selectShippingMethod, client.getPaymentProviders(), provider-specific confirm, client.handlePaymentSuccess, client.waitForOrder',
     flowRef: 'checkout',
     mandatory: 'mandatory',
   },
@@ -117,7 +117,7 @@ const FEATURES: Feature[] = [
     title: 'Register a new account with email verification',
     description:
       'Users can create an account (email, password, first + last name). Handles the requiresVerification branch by routing to an email-verification step. Verification step collects a 6-digit code and has a "resend code" action.',
-    sdk: 'client.register({email, password, firstName, lastName}), client.verifyEmail(code), client.resendVerificationEmail()',
+    sdk: 'client.registerCustomer({email, password, firstName, lastName}), client.verifyEmail(code), client.resendVerificationEmail()',
     flowRef: 'auth-register',
     mandatory: 'mandatory',
     capabilityFlag: 'oauth',
@@ -129,7 +129,7 @@ const FEATURES: Feature[] = [
     title: 'Log in with email / password and handle verification branch',
     description:
       'Users can log in. The login form handles the requiresVerification branch by routing to the verify-email step. Specific errors render (bad credentials, rate limited, disabled account).',
-    sdk: 'client.login({email, password})',
+    sdk: 'client.loginCustomer(email, password)',
     flowRef: 'auth-login',
     mandatory: 'mandatory',
   },
@@ -167,7 +167,7 @@ const FEATURES: Feature[] = [
     title: 'Global header with cart count and search',
     description:
       'A header visible across the experience with the store logo, navigation, a cart icon with live item count, a search input with autocomplete (debounced ~300ms, 2-char minimum), and a login / account action. Below the header, discount banners render when active.',
-    sdk: 'client.getCart() for the count, client.searchProducts(query) for autocomplete',
+    sdk: 'client.getCart() for the count, client.getSearchSuggestions(query) for autocomplete',
     mandatory: 'mandatory',
   },
   {
@@ -175,7 +175,7 @@ const FEATURES: Feature[] = [
     title: 'Show active discount banners and badges',
     description:
       'Active discount rules render as banners (below the header) and as badges on product cards / detail pages. Build the UI even if the store has no active discounts today — it auto-hides.',
-    sdk: 'client.getDiscountBanners(), getProductDiscountBadge(product)',
+    sdk: 'client.getDiscountBanners(), client.getProductDiscountBadge(productId)',
     mandatory: 'mandatory',
     capabilityFlag: 'hasDiscountRules',
     whenDisabledNote:
