@@ -79,7 +79,7 @@ const FEATURES: Feature[] = [
     title: 'Apply and remove coupon codes',
     description:
       'Users can enter a coupon code, see it applied to the cart, see the discount amount, and remove it. Build the UI even if no coupons are configured today — it auto-hides.',
-    sdk: 'client.applyCoupon(cartId, code), client.removeCoupon(cartId)',
+    sdk: 'client.applyCoupon(cartId, code), client.removeCoupon(cartId) — on cart page. client.applyCheckoutCoupon(checkoutId, code), client.removeCheckoutCoupon(checkoutId) — on checkout page (use when checkoutId exists)',
     mandatory: 'mandatory',
     capabilityFlag: 'hasCoupons',
     whenDisabledNote:

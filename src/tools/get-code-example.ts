@@ -350,9 +350,12 @@ if (oauthError) {
 }`,
 
   'coupon-apply-and-remove': `// Coupon input. Build the UI even if no coupons exist today — it auto-hides.
+// IMPORTANT: use applyCheckoutCoupon when a checkoutId is available (checkout page).
+// Using applyCoupon after checkout creation does NOT update the checkout total.
 import { client } from './brainerce';
 
-async function applyCoupon(cartId: string, code: string) {
+// On cart page (no checkout session yet)
+async function applyCouponToCart(cartId: string, code: string) {
   try {
     const cart = await client.applyCoupon(cartId, code);
     return { ok: true, cart };
@@ -362,9 +365,22 @@ async function applyCoupon(cartId: string, code: string) {
   }
 }
 
-async function removeCoupon(cartId: string) {
-  const cart = await client.removeCoupon(cartId);
-  return cart;
+async function removeCouponFromCart(cartId: string) {
+  return client.removeCoupon(cartId);
+}
+
+// On checkout page (checkout session already exists — always prefer this)
+async function applyCouponToCheckout(checkoutId: string, code: string) {
+  try {
+    const checkout = await client.applyCheckoutCoupon(checkoutId, code);
+    return { ok: true, checkout }; // checkout.total is already updated
+  } catch (err) {
+    return { ok: false, error: (err as Error).message };
+  }
+}
+
+async function removeCouponFromCheckout(checkoutId: string) {
+  return client.removeCheckoutCoupon(checkoutId);
 }`,
 
   'reservation-countdown': `// Reservation countdown. Use the SDK's expiry timestamp — do NOT invent
