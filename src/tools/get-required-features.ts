@@ -58,10 +58,10 @@ const FEATURES: Feature[] = [
   },
   {
     id: 'product-reviews',
-    title: 'Display + collect product reviews with stars + JSON-LD',
+    title: 'Display + collect product reviews (purchaser-only) with stars + JSON-LD',
     description:
-      'On the PDP show a Reviews section: list of customer reviews with star rating, author name, verified-purchase badge, body, and date. Include a submit form (name + email + 1-5 stars + optional body). On PLP cards show ★ avgRating and (reviewCount). Emit Product JSON-LD with aggregateRating ONLY when product.reviewCount > 0 — this is what unlocks the star rich snippet in Google. Reviews publish immediately; the merchant moderates from the admin surface. Rate-limited to 3 submits / 60s / IP. Show a friendly "you already reviewed this" message on 409.',
-    sdk: 'client.listProductReviews(productId), client.submitProductReview(productId, { authorName, authorEmail, rating, body }). Product.avgRating + Product.reviewCount are denormalized rollups returned on every product fetch.',
+      'On the PDP show a Reviews section: list of customer reviews with star rating, author name (from customer profile), verified-purchase badge, body, and date — public, no login needed. Below the list, a form that adapts to the current customer: signed-in + purchased + no review yet → submit form (rating 1-5 + optional body, no name/email — those are derived from the customer profile); signed-in + purchased + already has review → edit form prefilled with rating/body plus a delete button; signed-in but did NOT purchase → "only customers who purchased this product can leave a review"; not signed in → sign-in CTA. Eligibility: physical products require an order in SHIPPED+; downloadable products additionally accept PAID/PROCESSING. On PLP cards show ★ avgRating and (reviewCount). Emit Product JSON-LD with aggregateRating ONLY when product.reviewCount > 0 — this is what unlocks the star rich snippet in Google. Reviews publish immediately; merchants moderate (hide/show) from the admin surface. Rate-limited 3 submits / 60s / IP.',
+    sdk: 'client.listProductReviews(productId) for the public list; client.getMyProductReview(productId) for the form-state decision; client.submitProductReview / updateMyProductReview / deleteMyProductReview for the three customer actions. All four customer methods require setCustomerToken(...) after login. Product.avgRating + Product.reviewCount are denormalized rollups returned on every product fetch.',
     mandatory: 'mandatory',
   },
   {
