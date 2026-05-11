@@ -1043,11 +1043,11 @@ function lineTotal(item: CartItem): number {
 }`,
 
   'product-reviews': `// PDP: list visible reviews + submit form + JSON-LD aggregateRating
-import { client } from '@/lib/brainerce';
+import { getClient, getServerClient } from '@/lib/brainerce';
 import type { Product, ProductReview, SubmitProductReviewInput } from 'brainerce';
 
 export async function ProductReviewsSection({ product }: { product: Product }) {
-  const { data } = await client.listProductReviews(product.id, { page: 1, limit: 20 });
+  const { data } = await getServerClient().listProductReviews(product.id, { page: 1, limit: 20 });
 
   return (
     <section>
@@ -1102,7 +1102,7 @@ function ReviewForm({ productId }: { productId: string }) {
     e.preventDefault();
     setError(null);
     try {
-      await client.submitProductReview(productId, {
+      await getClient().submitProductReview(productId, {
         authorName: name,
         authorEmail: email,
         rating,
