@@ -20,6 +20,7 @@ export const GET_SDK_DOCS_SCHEMA = {
       'inventory',
       'discounts',
       'recommendations',
+      'reviews',
       'product-customization-fields',
       'tax',
       'critical-rules',
@@ -53,9 +54,7 @@ export async function handleGetSdkDocs(args: {
 }) {
   const id = args.salesChannelId ?? args.connectionId;
   if (!args.salesChannelId && args.connectionId) {
-    console.warn(
-      'get-sdk-docs: `connectionId` is deprecated — use `salesChannelId` instead'
-    );
+    console.warn('get-sdk-docs: `connectionId` is deprecated — use `salesChannelId` instead');
   }
   const content = getSectionByTopic(args.topic, id, args.currency);
   return {

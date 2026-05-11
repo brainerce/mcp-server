@@ -17,6 +17,7 @@ export const GET_TYPE_DEFINITIONS_SCHEMA = {
       'payments',
       'helpers',
       'inquiries',
+      'reviews',
       'all',
     ])
     .describe(
