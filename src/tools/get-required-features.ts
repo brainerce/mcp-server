@@ -57,6 +57,14 @@ const FEATURES: Feature[] = [
     mandatory: 'mandatory',
   },
   {
+    id: 'product-reviews',
+    title: 'Display + collect product reviews with stars + JSON-LD',
+    description:
+      'On the PDP show a Reviews section: list of customer reviews with star rating, author name, verified-purchase badge, body, and date. Include a submit form (name + email + 1-5 stars + optional body). On PLP cards show ★ avgRating and (reviewCount). Emit Product JSON-LD with aggregateRating ONLY when product.reviewCount > 0 — this is what unlocks the star rich snippet in Google. Reviews publish immediately; the merchant moderates from the admin surface. Rate-limited to 3 submits / 60s / IP. Show a friendly "you already reviewed this" message on 409.',
+    sdk: 'client.listProductReviews(productId), client.submitProductReview(productId, { authorName, authorEmail, rating, body }). Product.avgRating + Product.reviewCount are denormalized rollups returned on every product fetch.',
+    mandatory: 'mandatory',
+  },
+  {
     id: 'product-customization-fields',
     title: 'Render buyer-input customization fields on the product page',
     description:

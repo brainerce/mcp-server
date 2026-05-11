@@ -919,6 +919,94 @@ function renderCartItem(item: CartItem): string {
 function lineTotal(item: CartItem): number {
   return item.unitPrice * item.quantity;
 }`,
+
+  'product-reviews': `// PDP: list visible reviews + submit form + JSON-LD aggregateRating
+import { client } from '@/lib/brainerce';
+import type { Product, ProductReview, SubmitProductReviewInput } from 'brainerce';
+
+export async function ProductReviewsSection({ product }: { product: Product }) {
+  const { data } = await client.listProductReviews(product.id, { page: 1, limit: 20 });
+
+  return (
+    <section>
+      <h2>Reviews ({product.reviewCount ?? 0})</h2>
+      {data.length === 0 && <p>No reviews yet — be the first.</p>}
+      {data.map((r) => (
+        <article key={r.id}>
+          <strong>{r.authorName}</strong>
+          {r.verifiedPurchase && <span> · Verified</span>}
+          <div>{'★'.repeat(r.rating)}{'☆'.repeat(5 - r.rating)}</div>
+          {r.body && <p>{r.body}</p>}
+        </article>
+      ))}
+      <ReviewForm productId={product.id} />
+    </section>
+  );
+}
+
+// JSON-LD — emit aggregateRating only when there is data
+function productJsonLd(product: Product, url: string) {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Product',
+    name: product.name,
+    image: product.images?.[0]?.url,
+    url,
+    sku: product.sku ?? product.id,
+    ...(product.reviewCount && product.reviewCount > 0 && {
+      aggregateRating: {
+        '@type': 'AggregateRating',
+        ratingValue: product.avgRating,
+        reviewCount: product.reviewCount,
+        bestRating: 5,
+        worstRating: 1,
+      },
+    }),
+  };
+}
+
+// Client-side form
+'use client';
+import { useState } from 'react';
+
+function ReviewForm({ productId }: { productId: string }) {
+  const [rating, setRating] = useState(5);
+  const [body, setBody] = useState('');
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    try {
+      await client.submitProductReview(productId, {
+        authorName: name,
+        authorEmail: email,
+        rating,
+        body: body || undefined,
+      });
+      window.location.reload();
+    } catch (err: any) {
+      if (err?.status === 409) setError("You've already reviewed this product.");
+      else if (err?.status === 429) setError('Too many submissions. Please wait a moment.');
+      else setError('Could not submit review. Please try again.');
+    }
+  }
+
+  return (
+    <form onSubmit={submit}>
+      <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" required maxLength={100} />
+      <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" />
+      <select value={rating} onChange={(e) => setRating(Number(e.target.value))}>
+        {[5,4,3,2,1].map(n => <option key={n} value={n}>{'★'.repeat(n)}</option>)}
+      </select>
+      <textarea value={body} onChange={(e) => setBody(e.target.value)} maxLength={5000} placeholder="Tell us what you think (optional)" />
+      <button type="submit">Submit review</button>
+      {error && <p role="alert">{error}</p>}
+    </form>
+  );
+}`,
 };
 
 export async function handleGetCodeExample(args: { operation: string }) {

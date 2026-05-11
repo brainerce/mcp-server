@@ -1599,6 +1599,57 @@ Allergens (informational chips), scheduled availability windows, nested combos (
 }
 
 // ---------------------------------------------------------------------------
+// 9b. Product Reviews
+// ---------------------------------------------------------------------------
+export function getProductReviewsSection(): string {
+  return `## Product Reviews (★ ratings + JSON-LD for SEO)
+
+Reviews publish immediately on submit. Merchants hide individual reviews via the admin surface — no PENDING queue.
+
+\`\`\`typescript
+// PDP — list visible reviews
+const { data, meta } = await client.listProductReviews(productId, { page: 1, limit: 20 });
+data.forEach(r => render(r.authorName, r.rating, r.body, r.verifiedPurchase));
+
+// PDP — submit form
+await client.submitProductReview(productId, {
+  authorName, authorEmail, rating: 5, body,
+});
+\`\`\`
+
+Each \`Product\` carries denormalized rollups: \`product.avgRating\`, \`product.reviewCount\`. Use these on PLP cards.
+
+### JSON-LD (mandatory for SEO stars in Google)
+
+Emit \`aggregateRating\` ONLY when \`product.reviewCount > 0\`:
+
+\`\`\`typescript
+const productJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'Product',
+  name: product.name,
+  // …existing fields
+  ...(product.reviewCount > 0 && {
+    aggregateRating: {
+      '@type': 'AggregateRating',
+      ratingValue: product.avgRating,
+      reviewCount: product.reviewCount,
+      bestRating: 5,
+      worstRating: 1,
+    },
+  }),
+};
+\`\`\`
+
+### Rules
+- Rating must be an integer 1-5 (DB constraint).
+- Duplicate from same email → 409 Conflict.
+- Submit endpoint is throttled to 3 / 60s / IP — surface a friendly "please wait" on 429.
+- \`verifiedPurchase\` is derived server-side from DELIVERED orders — DO NOT try to set it.
+- Stores with \`reviewsEnabled = false\` return 403 on storefront endpoints.`;
+}
+
+// ---------------------------------------------------------------------------
 // 10. Inventory & Reservations
 // ---------------------------------------------------------------------------
 export function getInventorySection(): string {
@@ -2576,6 +2627,8 @@ export function getSectionByTopic(topic: string, connectionId?: string, currency
       return getDiscountsSection();
     case 'recommendations':
       return getRecommendationsSection();
+    case 'reviews':
+      return getProductReviewsSection();
     case 'product-customization-fields':
       return getProductCustomizationFieldsSection();
     case 'modifier-groups':
@@ -2645,6 +2698,10 @@ export function getSectionByTopic(topic: string, connectionId?: string, currency
         '---',
         '',
         getInventorySection(),
+        '',
+        '---',
+        '',
+        getProductReviewsSection(),
         '',
         '---',
         '',

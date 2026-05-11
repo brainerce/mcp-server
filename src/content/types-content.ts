@@ -710,6 +710,38 @@ interface CartBundleOffer {
   totalDiscountedPrice: string;
 }`;
 
+const REVIEWS_TYPES = `// ---- Product Reviews ----
+
+interface ProductReview {
+  id: string;
+  productId: string;
+  authorName: string;                // max 100 chars
+  rating: number;                    // integer 1-5
+  body: string | null;               // plain text, max 5000 chars
+  verifiedPurchase: boolean;         // derived server-side from DELIVERED orders
+  hiddenAt?: string | null;          // ISO datetime; admin responses only — null = visible
+  createdAt: string;                 // ISO datetime
+}
+
+interface ProductReviewAdmin extends ProductReview {
+  customerId: string | null;
+  authorEmail: string | null;
+  orderId: string | null;
+  updatedAt: string;
+}
+
+interface SubmitProductReviewInput {
+  authorName: string;
+  authorEmail?: string;              // recommended — used for guest dedupe + verified-purchase derivation
+  rating: number;                    // 1-5
+  body?: string;                     // optional
+}
+
+// Each Product carries denormalized review stats:
+//   product.avgRating: number       // 0 when reviewCount is 0
+//   product.reviewCount: number     // count of visible (hiddenAt IS NULL) reviews
+`;
+
 const INQUIRIES_TYPES = `// ---- Contact Inquiries & Forms ----
 
 // Two shapes — legacy and flexible. The two may be mixed; \`fields\` wins on key collision.
@@ -958,6 +990,7 @@ const TYPES_BY_DOMAIN: Record<string, string> = {
   payments: PAYMENTS_TYPES,
   helpers: HELPERS_TYPES,
   inquiries: INQUIRIES_TYPES,
+  reviews: REVIEWS_TYPES,
   'modifier-groups': MODIFIER_GROUPS_TYPES,
 };
 
