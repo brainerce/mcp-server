@@ -226,11 +226,64 @@ const FEATURES: Feature[] = [
     id: 'i18n',
     title: 'Serve multiple languages with a language switcher',
     description:
-      'When i18n is enabled, the experience routes by locale, sets the SDK locale (client.setLocale), includes a language switcher in the header, and renders RTL locales (he, ar) with the correct document direction.',
-    sdk: 'client.setLocale(locale). Read supported locales from get-store-capabilities.store.i18n.',
+      'When i18n is enabled, the experience routes by locale, sets the SDK locale (client.setLocale), includes a language switcher in the header, and renders the correct document direction by reading client.getStoreDirection(locale) — do not hardcode an RTL locale set.',
+    sdk: 'client.setLocale(locale). client.getStoreDirection(locale) for <html dir>. Read supported locales from get-store-capabilities.store.i18n.',
     mandatory: 'conditional',
     capabilityFlag: 'i18n',
     whenDisabledNote: 'This store is single-language. Do not build the language switcher.',
+  },
+  {
+    id: 'site-header',
+    title: 'Site header from merchant content (logo + nav + CTA)',
+    description:
+      'Fetch client.content.header.get("main", locale) in the root layout. Returns null when the merchant has not seeded yet — render a hard-coded fallback so the page never crashes. Renders header.data.logo, header.data.navItems[], header.data.cta if present.',
+    sdk: 'client.content.header.get("main", locale)',
+    flowRef: 'content-bootstrap',
+    mandatory: 'mandatory',
+  },
+  {
+    id: 'site-footer',
+    title: 'Site footer from merchant content (columns + social + copyright)',
+    description:
+      'Fetch client.content.footer.get("main", locale) in the root layout. Returns null when unseeded — render a hard-coded fallback. Render footer.data.columns[].links, footer.data.social[], footer.data.copyright.',
+    sdk: 'client.content.footer.get("main", locale)',
+    flowRef: 'content-bootstrap',
+    mandatory: 'mandatory',
+  },
+  {
+    id: 'announcement-bar',
+    title: 'Announcement bar at the top of every page',
+    description:
+      'Fetch client.content.announcement.list(locale) in the root layout. Filter by data.startsAt / data.endsAt client-side. Render a dismissible bar when data.dismissible=true. Build the UI anyway — it auto-hides when no announcements exist.',
+    sdk: 'client.content.announcement.list(locale)',
+    flowRef: 'content-bootstrap',
+    mandatory: 'conditional',
+    capabilityFlag: 'hasContent',
+    whenDisabledNote:
+      'Store has no published Content rows yet. Build the announcement bar anyway — it auto-hides on empty.',
+  },
+  {
+    id: 'faq-page',
+    title: 'FAQ page rendered from merchant content',
+    description:
+      'Build /faq as an accordion fed by client.content.faq.get("main", locale). For topical FAQs, use a key parameter (shipping, returns, ...). Always sanitize answer HTML before injecting via dangerouslySetInnerHTML. Build the page anyway — it auto-hides or 404s when no FAQ rows exist.',
+    sdk: 'client.content.faq.get("main", locale), client.content.faq.list(locale)',
+    flowRef: 'content-bootstrap',
+    mandatory: 'conditional',
+    capabilityFlag: 'hasContent',
+    whenDisabledNote: 'No FAQ content yet. Build /faq anyway — it auto-hides on empty.',
+  },
+  {
+    id: 'static-pages',
+    title: 'Static pages from merchant content (About, Terms, Privacy, …)',
+    description:
+      'Mount a catch-all app/[slug]/page.tsx route. Inside, call client.content.page.getBySlug(params.slug, locale). On null → notFound(). On hit, sanitize page.data.html before injecting via dangerouslySetInnerHTML. Generate <Metadata> from page.data.seo. Build the route anyway — it 404s on unknown slugs.',
+    sdk: 'client.content.page.getBySlug(slug, locale), client.content.page.list(locale)',
+    flowRef: 'content-bootstrap',
+    mandatory: 'conditional',
+    capabilityFlag: 'hasContent',
+    whenDisabledNote:
+      'No static pages yet. Build the catch-all route anyway — it 404s on unknown slugs.',
   },
 ];
 
@@ -298,6 +351,9 @@ function renderCapabilitiesSummary(caps: StoreCapabilities): string {
   );
   lines.push(`- Downloadable products: ${caps.features.hasDownloadableProducts ? 'yes' : 'no'}`);
   lines.push(`- Checkout custom fields: ${caps.features.hasCheckoutCustomFields ? 'yes' : 'no'}`);
+  lines.push(
+    `- Content (FAQ/footer/header/announcements/pages): ${caps.features.hasContent ? 'seeded' : 'none — build chrome UI with fallbacks'}`
+  );
   lines.push(
     `- Email verification: ${caps.connection.requireEmailVerification ? 'required' : 'not required (still build the verify-email flow)'}`
   );

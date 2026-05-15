@@ -31,6 +31,8 @@ export interface StoreCapabilities {
     hasDownloadableProducts: boolean;
     hasCoupons: boolean;
     hasCheckoutCustomFields: boolean;
+    /** True when at least one PUBLISHED Content row exists for the store. */
+    hasContent?: boolean;
   };
 }
 

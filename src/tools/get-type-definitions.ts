@@ -18,10 +18,11 @@ export const GET_TYPE_DEFINITIONS_SCHEMA = {
       'helpers',
       'inquiries',
       'reviews',
+      'content',
       'all',
     ])
     .describe(
-      'The domain of types to retrieve. Use "helpers" for helper function signatures and common types like StoreInfo, PaginatedResponse.'
+      'The domain of types to retrieve. Use "helpers" for helper function signatures and common types like StoreInfo, PaginatedResponse. Use "content" for FAQ / Footer / Header / Announcement / RichText / Page.'
     ),
 };
 
