@@ -2337,6 +2337,13 @@ overlay needed:
 - \`modifierGroups[].name\`, \`modifierGroups[].description\` (the group label shown on the PDP — e.g. "Toppings" / "תוספות")
 - \`modifierGroups[].modifiers[].name\`, \`modifierGroups[].modifiers[].description\` (each individual modifier — e.g. "Olives" / "זיתים")
 
+**Promotional surfaces:**
+- \`cart.bundles[].name\`, \`cart.bundles[].description\` (the bundle's own merchant-typed label, e.g. "Lunch Combo" / "ארוחת צהריים")
+- \`cart.bundles[].offeredProducts[].name\`, \`.slug\` (each product inside the bundle — fetched fresh from \`Product.translations\`)
+- \`checkout.bumps[].title\`, \`checkout.bumps[].description\` (the bump headline shown at checkout — falls back to the translated product name when merchant didn't override)
+- \`checkout.bumps[].bumpProduct.name\`, \`.slug\` (the underlying product)
+- Discount-rule names/descriptions (when surfaced as banner text via \`displayConfig\`)
+
 **Taxonomy (\`getCategories\`, \`getBrands\`, \`getTags\`):**
 - \`name\` on each item
 
