@@ -1177,6 +1177,8 @@ const material = getProductMetafieldValue(product, 'material');
 
 **Metafield fields:** \`definitionName\` (display label), \`definitionKey\` (lookup key), \`value\`, \`type\` (IMAGE, GALLERY, URL, COLOR, BOOLEAN, DATE, DATETIME, TEXT, TEXTAREA, NUMBER, DIMENSION, WEIGHT, JSON)
 
+**Translations:** When the store has i18n enabled and \`client.setLocale()\` is active, both the \`definitionName\` (the merchant-authored label like "Warranty Info" / "מידע אחריות") **and** free-text \`value\` come back already translated. No per-call locale param needed.
+
 ### Product Customization Fields (Customer Input)
 
 Some products allow customers to provide input at purchase time (e.g., text on a cake, upload a logo). Check \`product.customizationFields\` and render input fields accordingly.
@@ -1656,6 +1658,8 @@ const groups: ModifierGroup[] = product.modifierGroups ?? [];
 \`\`\`
 
 **Money fields are strings.** \`priceDelta\` is \`"5.00"\` (or \`"-2.00"\` for downsell modifiers — see below). Use \`parseFloat()\` for display arithmetic; never compute the line total client-side — the server runs the free-allocation policy and returns the final \`unitPrice\` snapshot on the cart line.
+
+**Translations are automatic.** Both \`group.name\`/\`group.description\` and each \`modifier.name\`/\`modifier.description\` are overlay-resolved by the server on every read. Call \`client.setLocale('he')\` once and the modifier picker renders in Hebrew with no extra code (\`"תוספות"\` / \`"זיתים"\`). See the \`i18n\` topic for the full multi-language flow.
 
 ### Render: SINGLE → radio, MULTIPLE → checkbox
 
@@ -2328,7 +2332,10 @@ overlay needed:
 - \`variants[].name\`
 - \`variant.attributes\` keys and values — \`getVariantOptions(variant)\` returns translated attribute names and option values automatically
 - \`productAttributeOptions[].attribute.name\`, \`attributeOption.name\`
-- \`metafields[].value\`
+- \`metafields[].value\` (the free-text values customers submit)
+- \`metafields[].definition.name\`, \`metafields[].definition.description\` (the merchant-authored custom-field labels — "Warranty Info" / "מידע אחריות")
+- \`modifierGroups[].name\`, \`modifierGroups[].description\` (the group label shown on the PDP — e.g. "Toppings" / "תוספות")
+- \`modifierGroups[].modifiers[].name\`, \`modifierGroups[].modifiers[].description\` (each individual modifier — e.g. "Olives" / "זיתים")
 
 **Taxonomy (\`getCategories\`, \`getBrands\`, \`getTags\`):**
 - \`name\` on each item
