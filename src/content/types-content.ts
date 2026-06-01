@@ -15,6 +15,10 @@ interface Product {
   basePrice: string;   // For VARIABLE products: MIN(variants.price). For SIMPLE: the parent price. parseFloat() for math.
   salePrice?: string | null;  // For VARIABLE: MIN(variants.salePrice WHERE NOT NULL) — null iff no variant is on sale (WC is_on_sale() semantic). For SIMPLE: the parent sale price. Reliable "on sale?" check: product.salePrice !== null.
   costPrice?: string | null;
+  resolvedPrice?: string;          // PRD §22 DISPLAY price — present only when read with getProducts({ regionId }) AND a region price-list entry resolved this product. In resolvedCurrency. Additive; basePrice stays in store currency. Display-only (checkout still charges store currency).
+  resolvedCurrency?: string;       // ISO 4217 currency of resolvedPrice (the region's currency). Present only with resolvedPrice.
+  resolvedCompareAtPrice?: string | null;  // Region compareAtPrice as string, or null. Present only with resolvedPrice.
+  priceSource?: 'variant-entry' | 'product-entry';  // Which price-list layer produced resolvedPrice.
   priceMin?: string | null;  // Lowest variant price (VARIABLE products) — same as basePrice for VARIABLE, kept for back-compat and JSON-LD range display.
   priceMax?: string | null;  // Highest variant price (VARIABLE products). Use with priceMin for "₪49 – ₪199" range.
   priceVaries?: boolean;     // true when variant prices differ — show "₪49 – ₪199" range.
@@ -61,6 +65,10 @@ interface ProductVariant {
   name?: string | null;
   price?: string | null;
   salePrice?: string | null;
+  resolvedPrice?: string;          // PRD §22 DISPLAY price — present only when read with a regionId AND a region price-list entry resolved this variant. In resolvedCurrency. Additive; price stays in store currency. Display-only.
+  resolvedCurrency?: string;       // ISO 4217 currency of resolvedPrice. Present only with resolvedPrice.
+  resolvedCompareAtPrice?: string | null;  // Region compareAtPrice as string, or null. Present only with resolvedPrice.
+  priceSource?: 'variant-entry' | 'product-entry';  // Which price-list layer produced resolvedPrice.
   attributes?: Record<string, string> | null;
   options?: Array<{ name: string; value: string }>;
   inventory?: InventoryInfo | null;
@@ -132,6 +140,11 @@ interface ProductQueryParams {
   metafields?: Record<string, string | string[]>;
   sortBy?: 'name' | 'price' | 'createdAt';
   sortOrder?: 'asc' | 'desc';
+  // PRD §22: resolve DISPLAY prices for this region. When set + valid, each
+  // product/variant gains resolvedPrice/resolvedCurrency/priceSource (additive;
+  // basePrice/salePrice untouched). Absent/invalid region → nothing attached.
+  // Display-only. Ignored in vibe-coded (vc_*) mode (storefront/admin paths only).
+  regionId?: string;
 }
 
 interface SearchSuggestions {

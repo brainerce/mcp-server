@@ -846,6 +846,16 @@ const filtered = await client.getProducts({
   sortBy: 'price', sortOrder: 'asc',
 });
 
+// Region DISPLAY pricing (multi-region stores, PRD §22). Pass a regionId and
+// products/variants gain additive resolvedPrice / resolvedCurrency / priceSource
+// when a region price-list entry applies — basePrice stays in the store currency.
+// Absent/invalid region → nothing attached (byte-identical). Display-only:
+// checkout still charges the store currency. getProduct(id, { regionId }) too.
+const eu = await client.getProducts({ regionId: 'region_eu' });
+// eu.data[0].resolvedPrice  → "27.00"  (in resolvedCurrency, e.g. "EUR")
+// eu.data[0].basePrice      → unchanged store-currency catalog price
+// Ignored in vibe-coded (vc_*) mode — storefront/admin paths only.
+
 // Filter by custom fields (metafields). Only fields the merchant marked
 // \`filterable: true\` are honored; supported types are SELECT, MULTI_SELECT,
 // BOOLEAN. AND across keys, OR within a key.
@@ -1315,6 +1325,8 @@ await client.removeCoupon(cartId);
 // Calculate totals including discount
 const totals = getCartTotals(cart); // { subtotal, discount, shipping, total }
 \`\`\`
+
+> **Region-restricted coupons:** a coupon may carry \`regionIds\`. If the buyer's checkout region isn't in that list, \`applyCoupon\` / \`applyCheckoutCoupon\` reject the code even when everything else matches. Empty/omitted \`regionIds\` = valid in all regions.
 
 **On the checkout page** (after checkout session exists — ALWAYS use this when checkoutId is available):
 \`\`\`typescript
@@ -2549,6 +2561,16 @@ Pair with \`detectRegion\` to pick the buyer's region for currency display.
 const store = new BrainerceClient({ storeId: 'store_123' });
 const { data: regions } = await store.getStoreRegions();
 const region = await store.getStoreRegion(regions[0].id);
+\`\`\`
+
+A shipping zone can be limited to regions via \`regionIds\` — the zone is then
+only offered to checkouts that resolved to one of those regions. Empty/omitted =
+available for any region (default); each id must belong to the same store.
+
+\`\`\`typescript
+await admin.createShippingZone({
+  name: 'EU Express', countries: ['DE', 'FR', 'IT'], regionIds: [eu.id],
+});
 \`\`\``;
 }
 
