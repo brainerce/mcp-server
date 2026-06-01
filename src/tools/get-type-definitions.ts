@@ -18,11 +18,13 @@ export const GET_TYPE_DEFINITIONS_SCHEMA = {
       'helpers',
       'inquiries',
       'reviews',
+      'modifier-groups',
       'content',
+      'regions',
       'all',
     ])
     .describe(
-      'The domain of types to retrieve. Use "helpers" for helper function signatures and common types like StoreInfo, PaginatedResponse. Use "content" for FAQ / Footer / Header / Announcement / RichText / Page.'
+      'The domain of types to retrieve. Use "helpers" for helper function signatures and common types like StoreInfo, PaginatedResponse. Use "content" for FAQ / Footer / Header / Announcement / RichText / Page. Use "regions" for Region / TaxClass admin types.'
     ),
 };
 
