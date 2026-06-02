@@ -18,6 +18,12 @@ interface Product {
   priceMin?: string | null;  // Lowest variant price (VARIABLE products) — same as basePrice for VARIABLE, kept for back-compat and JSON-LD range display.
   priceMax?: string | null;  // Highest variant price (VARIABLE products). Use with priceMin for "₪49 – ₪199" range.
   priceVaries?: boolean;     // true when variant prices differ — show "₪49 – ₪199" range.
+  // FX DISPLAY overlay (PRD §23). Set only when getProducts({ regionId }) was called AND region.currency !== store.currency. basePrice/salePrice above stay in store currency — these are additive, display-only. The buyer is still charged in store currency at checkout; payment provider handles customer-side FX.
+  displayPrice?: string;        // basePrice × daily FX rate, in displayCurrency.
+  displaySalePrice?: string;    // salePrice × rate (if salePrice present).
+  displayPriceMin?: string;     // priceMin × rate (VARIABLE products).
+  displayPriceMax?: string;     // priceMax × rate (VARIABLE products).
+  displayCurrency?: string;     // ISO 4217 of the region — e.g. "EUR".
   status: string;
   type: 'SIMPLE' | 'VARIABLE';
   isDownloadable?: boolean;
@@ -61,6 +67,10 @@ interface ProductVariant {
   name?: string | null;
   price?: string | null;
   salePrice?: string | null;
+  // FX DISPLAY overlay (PRD §23) — same semantics as on the parent Product.
+  displayPrice?: string;
+  displaySalePrice?: string;
+  displayCurrency?: string;
   attributes?: Record<string, string> | null;
   options?: Array<{ name: string; value: string }>;
   inventory?: InventoryInfo | null;
