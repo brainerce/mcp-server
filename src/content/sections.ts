@@ -846,16 +846,6 @@ const filtered = await client.getProducts({
   sortBy: 'price', sortOrder: 'asc',
 });
 
-// Region DISPLAY pricing (multi-region stores, PRD §22). Pass a regionId and
-// products/variants gain additive resolvedPrice / resolvedCurrency / priceSource
-// when a region price-list entry applies — basePrice stays in the store currency.
-// Absent/invalid region → nothing attached (byte-identical). Display-only:
-// checkout still charges the store currency. getProduct(id, { regionId }) too.
-const eu = await client.getProducts({ regionId: 'region_eu' });
-// eu.data[0].resolvedPrice  → "27.00"  (in resolvedCurrency, e.g. "EUR")
-// eu.data[0].basePrice      → unchanged store-currency catalog price
-// Ignored in vibe-coded (vc_*) mode — storefront/admin paths only.
-
 // Filter by custom fields (metafields). Only fields the merchant marked
 // \`filterable: true\` are honored; supported types are SELECT, MULTI_SELECT,
 // BOOLEAN. AND across keys, OR within a key.
