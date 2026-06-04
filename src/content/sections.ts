@@ -3028,6 +3028,53 @@ entries — pick a descriptive slug (\`'shipping'\`, \`'returns'\`, \`'about'\`,
 /**
  * Topic-to-section mapping for the get-sdk-docs tool.
  */
+// ---------------------------------------------------------------------------
+// Storefront Bot (AI chat widget)
+// ---------------------------------------------------------------------------
+export function getStorefrontBotSection(connectionId: string): string {
+  return `## Storefront Bot (AI chat widget)
+
+The store's AI shopping assistant. ALL configuration (name, avatar, colors,
+greeting, starter questions, capabilities, guardrails) lives in the merchant
+dashboard — the embed never decides behavior, and the widget renders nothing
+until the merchant switches the bot Live.
+
+### Zero-code embed (any site)
+
+\`\`\`html
+<script src="https://cdn.brainerce.com/bot.js" data-connection-id="${connectionId}" defer></script>
+\`\`\`
+
+Keep the tag exactly this bare — do NOT add \`integrity\` or \`crossorigin\`
+(the bootstrap is intentionally mutable; it is origin-pinned by CSP instead).
+
+### SDK mount (React / Next.js / any bundler)
+
+\`\`\`ts
+import { BrainerceBot } from 'brainerce/bot';
+
+// client-side only (e.g. in a useEffect) — mounts a floating chat bubble
+const bot = await BrainerceBot.mount({ connectionId: '${connectionId}' });
+bot?.destroy(); // optional teardown
+\`\`\`
+
+\`mount\` resolves to \`null\` when the bot is disabled (FREE plan, switched
+off, or unconfigured) — safe to call unconditionally. Options: \`connectionId\`
+(required), \`baseUrl\` (API origin override), \`target\` (mount element).
+
+Behavior: persists an anonymous session in localStorage, restores the
+conversation on revisit, streams answers, shows product recommendation cards
+linking to \`/products/<slug>\`, and includes a leave-a-message form that lands
+in the merchant's Inquiries inbox. Read-only by design — the bot can never
+mutate the store.
+
+Rules:
+- Mount once per page; do not pass any visual config — the dashboard owns it.
+- Do not wrap or restyle the widget; it renders in its own Shadow DOM.
+- Product card links expect the conventional \`/products/<slug>\` route.
+`;
+}
+
 export function getSectionByTopic(topic: string, connectionId?: string, currency?: string): string {
   const cid = connectionId || 'vc_YOUR_CONNECTION_ID';
   const cur = currency || 'USD';
@@ -3077,6 +3124,8 @@ export function getSectionByTopic(topic: string, connectionId?: string, currency
       return getContactInquiriesSection();
     case 'content':
       return getContentSection();
+    case 'storefront-bot':
+      return getStorefrontBotSection(cid);
     case 'all':
       return [
         '# Brainerce SDK — full topic dump',
@@ -3170,6 +3219,10 @@ export function getSectionByTopic(topic: string, connectionId?: string, currency
         '---',
         '',
         getContentSection(),
+        '',
+        '---',
+        '',
+        getStorefrontBotSection(cid),
       ].join('\n');
     default:
       return `Unknown topic: "${topic}". Available topics: setup, products, cart, checkout, checkout-custom-fields, payment, auth, order-confirmation, inventory, discounts, recommendations, product-customization-fields, tax, i18n, critical-rules, type-reference, admin, inquiries, content, all`;
