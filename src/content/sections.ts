@@ -2523,6 +2523,20 @@ await admin.mergeTaxClasses(food.id, standardClassId);
 Storefront (public, no apiKey — \`storeId\` mode): \`getStoreTaxClasses()\` lists
 the store's classes (storefront-safe fields only) for a transparency badge.
 
+For a buyer-facing tax preview on PDP / PLP / cart, \`estimateTax({ country,
+subtotal })\` returns the tax portion at the Standard rate for the buyer's
+country. **Non-binding** — the authoritative tax still runs at checkout with
+the full shipping address (state / postal / per-class). Always render with an
+"Estimate" affordance.
+
+\`\`\`typescript
+const { estimatedTax, rate, currency, note } = await store.estimateTax({
+  country: 'IT', subtotal: 100,
+});
+// → { appliesTax: true, rate: 22, estimatedTax: 22, currency: 'EUR',
+//     note: 'Estimate — final tax calculated at checkout…' }
+\`\`\`
+
 ### Regions (multi-currency / per-region providers)
 
 A region binds countries → currency + tax-display mode + enabled payment
@@ -2551,6 +2565,19 @@ Pair with \`detectRegion\` to pick the buyer's region for currency display.
 const store = new BrainerceClient({ storeId: 'store_123' });
 const { data: regions } = await store.getStoreRegions();
 const region = await store.getStoreRegion(regions[0].id);
+\`\`\`
+
+For a single round trip, \`getAutoRegion(country)\` resolves a buyer's country
+to a region server-side. Brainerce does NOT derive the country from the request
+IP (the storefront server is what reaches the backend, not the end-customer) —
+your storefront extracts the country from its edge runtime (Cloudflare
+\`CF-IPCountry\`, Vercel \`request.geo?.country\`, Fastly \`client-geo-country\`,
+etc.) and forwards it. Returns \`matched=true\` on explicit country hit, \`false\`
+when falling back to the default region.
+
+\`\`\`typescript
+const country = headers.get('cf-ipcountry') ?? 'US';
+const { region, matched } = await store.getAutoRegion(country);
 \`\`\`
 
 A shipping zone can be limited to regions via \`regionIds\` — the zone is then
