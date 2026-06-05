@@ -3087,18 +3087,30 @@ bot?.destroy(); // optional teardown
 
 \`mount\` resolves to \`null\` when the bot is disabled (FREE plan, switched
 off, or unconfigured) — safe to call unconditionally. Options: \`connectionId\`
-(required), \`baseUrl\` (API origin override), \`target\` (mount element).
+(required), \`baseUrl\` (API origin override), \`target\` (mount element),
+\`onAddToCart\` (\`({ productId, variantId, quantity }) => boolean | Promise<boolean>\`
+— route the widget's cart adds through the site's own cart; \`variantId\` is
+null for simple products; return false to fall back to the product page).
 
 Behavior: persists an anonymous session in localStorage, restores the
-conversation on revisit, streams answers, shows product recommendation cards
-linking to \`/products/<slug>\`, and includes a leave-a-message form that lands
-in the merchant's Inquiries inbox. Read-only by design — the bot can never
-mutate the store.
+conversation on revisit, streams answers, and shows product recommendation
+cards (image, price, add-to-cart / view). Multi-variant products get an
+in-card variant picker; shoppers can also ask the assistant to add an item
+and it goes through the same cart chain. Zero-result searches feed the
+merchant's "unmet demand" analytics. Aside from shopper-initiated cart adds,
+the bot is read-only.
+
+Add-to-cart resolution chain: \`onAddToCart\` option → cancelable
+\`brainerce:bot:add-to-cart\` CustomEvent on window
+(\`detail: { productId, variantId, quantity, connectionId }\`; call
+preventDefault() after handling) → navigate to the product page.
 
 Rules:
 - Mount once per page; do not pass any visual config — the dashboard owns it.
 - Do not wrap or restyle the widget; it renders in its own Shadow DOM.
 - Product card links expect the conventional \`/products/<slug>\` route.
+- Wire \`onAddToCart\` to the site's cart (see the cart section) so the header
+  count updates when the bot adds items.
 `;
 }
 
