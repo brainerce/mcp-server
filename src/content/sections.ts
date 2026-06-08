@@ -2438,6 +2438,71 @@ handles the canonical redirect when the user picks the default locale.`;
 }
 
 // ---------------------------------------------------------------------------
+// 14b. Multilingual SEO (hreflang, slugs, sitemap)
+// ---------------------------------------------------------------------------
+export function getMultilingualSeoSection(): string {
+  return `## Multilingual SEO
+
+### Slugs per locale (IMPORTANT)
+
+Brainerce stores per-locale slugs in \`Product.translations[locale].slug\`.
+The API exposes them as \`product.localeSlugs\` — a flat \`Record<string, string>\`.
+
+\`\`\`typescript
+// product.localeSlugs = { he: 'מזרן-יוגה', en: 'yoga-mattress', ar: 'حصيرة-يوغا' }
+const locSlug = product.localeSlugs?.[locale] ?? product.slug;
+\`\`\`
+
+Use AI translation (\`translateEntities\` / the AI Translate button in the admin) to populate
+locale-specific slugs automatically. Until translated, all locales fall back to the base slug
+(which Google still accepts — it resolves to the correct locale content via Accept-Language).
+
+### hreflang tags
+
+Every product page in a multi-locale store MUST emit bidirectional hreflang tags or Google
+ignores them entirely. The scaffolded template generates them automatically when
+\`NEXT_PUBLIC_BRAINERCE_LOCALES=he,en\` is set.
+
+\`\`\`html
+<!-- Example output for /en/products/yoga-mattress -->
+<link rel="alternate" hreflang="he"      href="https://store.com/products/מזרן-יוגה" />
+<link rel="alternate" hreflang="en"      href="https://store.com/en/products/yoga-mattress" />
+<link rel="alternate" hreflang="x-default" href="https://store.com/products/מזרן-יוגה" />
+\`\`\`
+
+If building a custom storefront, add to \`generateMetadata()\`:
+\`\`\`typescript
+alternates: {
+  canonical: locale === defaultLoc ? \`/products/\${slug}\` : \`/\${locale}/products/\${slug}\`,
+  languages: {
+    he: \`\${baseUrl}/products/\${localeSlugs.he ?? baseSlug}\`,
+    en: \`\${baseUrl}/en/products/\${localeSlugs.en ?? baseSlug}\`,
+    'x-default': \`\${baseUrl}/products/\${localeSlugs[defaultLoc] ?? baseSlug}\`,
+  },
+},
+\`\`\`
+
+### URL structure
+
+Google-recommended for headless storefronts:
+- Default locale: \`/products/מזרן-יוגה\` (no prefix)
+- Other locales:  \`/en/products/yoga-mattress\` (prefixed)
+- ❌ Never: \`?locale=he\` query params (Google rates these as "Not recommended")
+
+### Sitemap
+
+The scaffolded \`sitemap.ts\` generates per-locale entries automatically:
+\`\`\`
+/products/מזרן-יוגה         (he — default, no prefix)
+/en/products/yoga-mattress  (en)
+/ar/products/حصيرة-يوغا    (ar)
+\`\`\`
+
+Hebrew, Arabic, and other non-Latin slugs are fully supported — Google recommends
+using the audience's language in URLs and indexes non-ASCII characters correctly.`;
+}
+
+// ---------------------------------------------------------------------------
 // 15. Admin API
 // ---------------------------------------------------------------------------
 export function getAdminApiSection(): string {
@@ -3241,6 +3306,10 @@ export function getSectionByTopic(topic: string, connectionId?: string, currency
       return getTaxDisplaySection(cur);
     case 'i18n':
       return getI18nSection();
+    case 'multilingual-seo':
+    case 'hreflang':
+    case 'seo-i18n':
+      return getMultilingualSeoSection();
     case 'critical-rules':
       return getCriticalRulesSection() + '\n\n' + getTypeQuickReference();
     case 'type-reference':
@@ -3336,6 +3405,10 @@ export function getSectionByTopic(topic: string, connectionId?: string, currency
         '---',
         '',
         getI18nSection(),
+        '',
+        '---',
+        '',
+        getMultilingualSeoSection(),
         '',
         '---',
         '',
