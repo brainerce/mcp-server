@@ -1938,8 +1938,8 @@ export function getTaxDisplaySection(_currency: string): string {
 | Product Page | ❌ No | "Price excludes tax" (optional note) |
 | Cart Page | ⚠️ "Calculated at checkout" | No address yet |
 | Checkout (before address) | ⚠️ "Enter address to calculate" | Waiting for location |
-| Checkout (after address) | ✅ **REQUIRED** | \`checkout.taxAmount\` |
-| Order Confirmation | ✅ **REQUIRED** | \`order.taxAmount\` |
+| Checkout (after address) | ✅ **REQUIRED** | \`checkout.taxAmount\` (0 in VAT mode → \`checkout.taxBreakdown.totalTax\`) |
+| Order Confirmation | ✅ **REQUIRED** | \`order.taxAmount\` (0 in VAT mode → \`order.taxBreakdown.totalTax\`) |
 
 ### Cart Page — Partial Display
 
@@ -1991,7 +1991,13 @@ const totals = getCartTotals(cart);
     <div className="flex justify-between text-green-600"><span>Discount</span><span>-{formatPrice(order.discountAmount, { currency: order.currency })}</span></div>
   )}
   <div className="flex justify-between"><span>Shipping</span><span>{formatPrice(order.shippingAmount, { currency: order.currency })}</span></div>
-  <div className="flex justify-between"><span>Tax</span><span>{formatPrice(order.taxAmount, { currency: order.currency })}</span></div>
+  {/* Inclusive (VAT) stores keep taxAmount="0" — the real VAT is on taxBreakdown.totalTax. */}
+  {(() => {
+    const tax = parseFloat(order.taxAmount || '0') || order.taxBreakdown?.totalTax || 0;
+    if (tax <= 0) return null;
+    const incl = order.taxBreakdown?.pricesIncludeTax;
+    return <div className="flex justify-between"><span>{incl ? 'Tax (incl.)' : 'Tax'}</span><span>{formatPrice(tax, { currency: order.currency })}</span></div>;
+  })()}
   <div className="flex justify-between font-bold text-lg border-t pt-2"><span>Total Paid</span><span>{formatPrice(order.totalAmount, { currency: order.currency })}</span></div>
 </div>
 \`\`\``;
@@ -2124,7 +2130,7 @@ A useful order card includes ALL of the following when the data is present. Each
 | **Tracking** | \`order.trackingNumber\`, \`order.trackingUrl\`, \`order.carrier\`, \`order.shippedAt\`, \`order.deliveredAt\` | Link out to \`trackingUrl\` when set. |
 | **Payment** | \`order.paymentMethod\`, \`order.financialStatus\` | Badge \`financialStatus\` (paid / pending / refunded / partially_refunded). |
 | Downloads | \`order.hasDownloads\` → \`client.getOrderDownloads(id)\` | Separate call; returns \`OrderDownloadLink[]\`. |
-| Financial summary | \`order.subtotal\`, \`order.appliedDiscounts\`, \`order.couponCode\` + \`couponDiscount\`, \`order.shippingAmount\`, \`order.taxAmount\`, \`order.totalAmount\` | Breakdown rows + final total. |
+| Financial summary | \`order.subtotal\`, \`order.appliedDiscounts\`, \`order.couponCode\` + \`couponDiscount\`, \`order.shippingAmount\`, \`order.taxAmount\`, \`order.totalAmount\` | Breakdown rows + final total. In VAT-inclusive mode \`taxAmount\` is 0 — read \`order.taxBreakdown.totalTax\` and label "Tax (incl.)". |
 
 #### Rendering \`order.items[i].customizations\` by type
 

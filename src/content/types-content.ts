@@ -386,6 +386,8 @@ interface Order {
   totalAmount: string;   // ALWAYS use this, not .total
   total?: string;        // optional alias
   currency?: string;
+  taxAmount?: string | null;       // 0 in inclusive (VAT) mode — read taxBreakdown.totalTax
+  taxBreakdown?: TaxBreakdown | null;  // carries the included VAT when prices include tax
   customer?: OrderCustomer | null;
   items: OrderItem[];
   itemCount?: number;
