@@ -1221,7 +1221,8 @@ interface UpdateRegionDto extends Partial<CreateRegionDto> { isActive?: boolean 
 // region (recorded for reporting + provider scoping; currency follows the cart
 // until FX price conversion lands).
 //
-// Storefront (public, no apiKey — storeId mode):
+// Storefront (public, no apiKey — storeId mode OR vibe-coded mode, salesChannelId 'vc_*';
+// the vc routes are gated on products:read, which every connection already has):
 interface PublicRegion {
   id: string; name: string; slug: string; currency: string;
   countries: string[]; taxInclusive: boolean; isDefault: boolean;
@@ -1273,7 +1274,8 @@ interface AssignTaxClassDto { productIds?: string[]; variantIds?: string[]; cate
 //                deleteTaxClass(id), setDefaultTaxClass(id), assignTaxClass(id, dto),
 //                mergeTaxClasses(id, targetId)
 //
-// SDK methods (storefront, public — storeId mode, no apiKey):
+// SDK methods (storefront, public — storeId mode OR vibe-coded mode 'vc_*', no apiKey;
+// the vc routes are gated on products:read, which every connection already has):
 //   getStoreRegions(), getStoreRegion(id), getAutoRegion(country)
 //   getStoreTaxClasses(), estimateTax({ country?, subtotal })
 //
