@@ -3298,6 +3298,39 @@ Rules:
 `;
 }
 
+export function getStorefrontAnalyticsSection(connectionId: string): string {
+  return `## Storefront Traffic Analytics (visits, countries, sources)
+
+Brainerce can track cookieless storefront traffic — how many people visit the
+store, from which countries, and from which traffic sources — and surface it in
+the merchant dashboard alongside sales (so the merchant gets a REAL conversion
+rate: visits → orders).
+
+Add ONE line to the storefront's root layout (\`<head>\` or end of \`<body>\`):
+
+\`\`\`html
+<script defer src="https://api.brainerce.com/t.js" data-channel="${connectionId}"></script>
+\`\`\`
+
+That's it — the pixel auto-sends a pageview beacon on load and on SPA route
+changes. Stores scaffolded with \`create-brainerce-store\` already include it.
+
+Privacy: the pixel is cookieless and stores NO personal data — no cookie, no
+cross-site/cross-day tracking, and the visitor IP is resolved to a country
+server-side then discarded. No cookie-consent banner is required for it under
+GDPR/ePrivacy.
+
+CSP: if the storefront sets a Content-Security-Policy, allow the script + beacon:
+- \`script-src\` … \`https://api.brainerce.com\`
+- \`connect-src\` … \`https://api.brainerce.com\`
+
+The merchant can toggle tracking per sales channel in the dashboard. The data
+shows up under Dashboard → Analytics (visits over time, by country, by source,
+by device) and can also be asked of the AI assistant ("how many visits did I get
+this month and from where?").
+`;
+}
+
 export function getSectionByTopic(topic: string, connectionId?: string, currency?: string): string {
   const cid = connectionId || 'vc_YOUR_CONNECTION_ID';
   const cur = currency || 'USD';
@@ -3355,6 +3388,9 @@ export function getSectionByTopic(topic: string, connectionId?: string, currency
       return getBlogSection();
     case 'storefront-bot':
       return getStorefrontBotSection(cid);
+    case 'analytics':
+    case 'traffic-analytics':
+      return getStorefrontAnalyticsSection(cid);
     case 'all':
       return [
         '# Brainerce SDK — full topic dump',
@@ -3420,6 +3456,10 @@ export function getSectionByTopic(topic: string, connectionId?: string, currency
         '---',
         '',
         getRecommendationsSection(),
+        '',
+        '---',
+        '',
+        getStorefrontAnalyticsSection(cid),
         '',
         '---',
         '',

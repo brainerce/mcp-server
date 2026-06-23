@@ -30,6 +30,7 @@ export const GET_SDK_DOCS_SCHEMA = {
       'inquiries',
       'content',
       'storefront-bot',
+      'analytics',
       'all',
     ])
     .describe('The SDK documentation topic to retrieve'),
