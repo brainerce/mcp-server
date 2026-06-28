@@ -3331,6 +3331,48 @@ this month and from where?").
 `;
 }
 
+// ---------------------------------------------------------------------------
+// App Store Shipping (Shippo)
+// ---------------------------------------------------------------------------
+export function getShippingAppSection(): string {
+  return `## App Store Shipping (Shippo)
+
+Merchants install Shippo from the Brainerce App Store. After connecting their own Shippo account
+(OAuth), live carrier rates appear automatically at checkout alongside any manually configured
+zone rates. **Billing goes directly to the merchant's Shippo account — Brainerce never charges.**
+
+### Checkout — live carrier rates
+
+No SDK changes needed. Once Shippo is installed and configured, the existing
+\`getShippingRates()\` call returns both manual zone rates and live Shippo quotes:
+
+\`\`\`typescript
+const { rates } = await client.setShippingAddress(checkoutId, { ... });
+// rates may include:
+// { id: 'shippo:rate_8f123abc', name: 'USPS Priority Mail', price: '8.50', currency: 'USD', source: 'carrier' }
+\`\`\`
+
+Rates prefixed \`shippo:\` are live Shippo quotes. Pass the full \`id\` as \`shippingRateId\`
+when calling \`selectShippingMethod()\`.
+
+### Admin — purchase a shipping label
+
+After the order is placed, the merchant purchases a label by passing the Shippo rate object_id:
+
+\`\`\`typescript
+const label = await admin.createShippingLabel(orderId, {
+  shippoRateObjectId: 'rate_8f123456789abcdef',
+});
+console.log(label.labelUrl);       // PDF ready to print
+console.log(label.trackingNumber); // auto-populated on the order
+\`\`\`
+
+The \`trackingNumber\` is stored on the \`Order\` and returned in \`getMyOrders()\`
+so customers can track their shipment automatically.
+
+**SDK mode:** \`createShippingLabel()\` requires \`apiKey\` (admin mode only).`;
+}
+
 export function getSectionByTopic(topic: string, connectionId?: string, currency?: string): string {
   const cid = connectionId || 'vc_YOUR_CONNECTION_ID';
   const cur = currency || 'USD';
@@ -3391,6 +3433,9 @@ export function getSectionByTopic(topic: string, connectionId?: string, currency
     case 'analytics':
     case 'traffic-analytics':
       return getStorefrontAnalyticsSection(cid);
+    case 'shipping-app':
+    case 'shippo':
+      return getShippingAppSection();
     case 'all':
       return [
         '# Brainerce SDK — full topic dump',
