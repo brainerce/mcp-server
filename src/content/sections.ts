@@ -1823,7 +1823,7 @@ The merchant can hide a group entirely for one variant by setting \`maxOverride:
 
 ### Restaurant features (advanced)
 
-Allergens (informational chips), scheduled availability windows, nested combos (depth ≤ 3 via \`nestedByModifierId\`), and downsell modifiers (negative \`priceDelta\`) are all built on the same data model. See INTEGRATION-OPTIONAL.md "Restaurant / build-your-own products" for those flows.`;
+Scheduled availability windows, nested combos (depth ≤ 3 via \`nestedByModifierId\`), and downsell modifiers (negative \`priceDelta\`) are all built on the same data model. See INTEGRATION-OPTIONAL.md "Restaurant / build-your-own products" for those flows.`;
 }
 
 // ---------------------------------------------------------------------------
