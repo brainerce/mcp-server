@@ -21,6 +21,7 @@ export const GET_TYPE_DEFINITIONS_SCHEMA = {
       'modifier-groups',
       'content',
       'regions',
+      'loyalty',
       'all',
     ])
     .describe(

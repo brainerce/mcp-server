@@ -19,6 +19,7 @@ export const GET_SDK_DOCS_SCHEMA = {
       'order-confirmation',
       'inventory',
       'discounts',
+      'loyalty',
       'recommendations',
       'reviews',
       'product-customization-fields',

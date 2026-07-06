@@ -3407,6 +3407,48 @@ so customers can track their shipment automatically.
 **SDK mode:** \`createShippingLabel()\` requires \`apiKey\` (admin mode only).`;
 }
 
+function getLoyaltySection(): string {
+  return `# Loyalty & Rewards
+
+Logged-in customers earn points on paid orders and redeem them for a one-time discount coupon at checkout.
+
+> **Storefront mode only.** These methods work only with \`new BrainerceClient({ storeId })\` + a logged-in \`customerToken\`. There is **no vibe-coded route** — in \`salesChannelId: 'vc_*'\` mode they throw. Skip loyalty if you connect vibe-coded.
+
+Points are earned automatically by the platform when an order is paid — there is no earn call from the storefront. Your job is to **show** balance/rewards and to **redeem**.
+
+## Status
+
+\`\`\`typescript
+// requires client.setCustomerToken(auth.token)
+const status = await client.getLoyaltyStatus();
+// { enrolled, pointsBalance, lifetimeEarned, program: { pointsName, currencyRatio, status } | null }
+\`\`\`
+
+- \`program === null\` → the store has no loyalty program; hide the loyalty UI.
+- \`program.status !== 'ACTIVE'\` → program paused/draft; hide the loyalty UI.
+
+## Enroll (only if auto-enroll is off)
+
+\`\`\`typescript
+await client.enrollInLoyalty(); // same status shape; no-op if already enrolled
+\`\`\`
+
+## Rewards & redemption
+
+\`\`\`typescript
+const rewards = await client.getAvailableRewards();
+// [{ id, name, description, pointsCost, discountValue, minOrderAmount, maxUsesPerUser, isActive }]
+
+const { couponCode, discountValue, pointsBalance } = await client.redeemLoyaltyReward(rewardId);
+await client.applyCoupon(cartId, couponCode); // applies via the normal coupon engine
+\`\`\`
+
+- \`redeemLoyaltyReward\` mints a one-time fixed-amount coupon (\`usageLimit: 1\`). Apply it with the normal \`applyCoupon\` flow.
+- Throws if the customer has insufficient points. If minting fails, points are refunded automatically.
+- Disable a reward's redeem button when \`pointsBalance < reward.pointsCost\`.
+`;
+}
+
 export function getSectionByTopic(topic: string, connectionId?: string, currency?: string): string {
   const cid = connectionId || 'vc_YOUR_CONNECTION_ID';
   const cur = currency || 'USD';
@@ -3434,6 +3476,8 @@ export function getSectionByTopic(topic: string, connectionId?: string, currency
       return getInventorySection();
     case 'discounts':
       return getDiscountsSection();
+    case 'loyalty':
+      return getLoyaltySection();
     case 'recommendations':
       return getRecommendationsSection();
     case 'reviews':

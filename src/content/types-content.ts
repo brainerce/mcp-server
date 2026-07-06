@@ -1318,6 +1318,44 @@ interface TaxEstimateResponse {
 // full shipping address. The country comes from your edge runtime
 // (CF-IPCountry / request.geo.country / etc.), NOT the request IP.`;
 
+const LOYALTY_TYPES = `// ---- Loyalty & Rewards (storefront mode only) ----
+interface LoyaltyStatus {
+  enrolled: boolean;
+  pointsBalance: number;      // redeemable points (pending earns excluded)
+  lifetimeEarned: number;
+  program: {
+    pointsName: string;       // e.g. "points", "coins"
+    currencyRatio: number;    // points needed to redeem 1 unit of store currency
+    status: 'DRAFT' | 'ACTIVE' | 'PAUSED';
+  } | null;                   // null when the store has no loyalty program
+}
+
+interface LoyaltyReward {
+  id: string;
+  name: string;
+  description: string | null;
+  pointsCost: number;
+  discountValue: number;      // fixed amount off, store currency
+  minOrderAmount: number | null;
+  maxUsesPerUser: number;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface RedeemRewardResult {
+  couponCode: string;         // one-time coupon to apply at checkout
+  discountValue: number;
+  pointsSpent: number;
+  pointsBalance: number;      // remaining balance after redemption
+}
+
+// client.getLoyaltyStatus(): Promise<LoyaltyStatus>
+// client.enrollInLoyalty(): Promise<LoyaltyStatus>
+// client.getAvailableRewards(): Promise<LoyaltyReward[]>
+// client.redeemLoyaltyReward(rewardId: string): Promise<RedeemRewardResult>
+`;
+
 /**
  * Domain-to-types mapping for the get-type-definitions tool.
  */
@@ -1334,6 +1372,7 @@ const TYPES_BY_DOMAIN: Record<string, string> = {
   'modifier-groups': MODIFIER_GROUPS_TYPES,
   content: CONTENT_TYPES,
   regions: REGIONS_TYPES,
+  loyalty: LOYALTY_TYPES,
 };
 
 export function getTypesByDomain(domain: string): string {

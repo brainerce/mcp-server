@@ -75,6 +75,11 @@ function formatCapabilities(caps: StoreCapabilities): string {
       ? '✅ Checkout custom fields configured (surcharges may apply)'
       : '❌ No checkout custom fields'
   );
+  lines.push(
+    caps.features.hasLoyaltyProgram
+      ? '✅ Loyalty program active (points & rewards — storefront-mode only)'
+      : '❌ No loyalty program'
+  );
 
   lines.push('');
 
@@ -130,6 +135,12 @@ function formatCapabilities(caps: StoreCapabilities): string {
 
   if (caps.features.hasCoupons) {
     suggestions.push('Add a coupon input to the cart. Use get-code-example("coupon-input").');
+  }
+
+  if (caps.features.hasLoyaltyProgram) {
+    suggestions.push(
+      'A loyalty program is active. In a storefront-mode client (new BrainerceClient({ storeId })), show the logged-in customer their points balance and redeemable rewards, and let them redeem for a coupon at checkout. Use getLoyaltyStatus(), getAvailableRewards(), and redeemLoyaltyReward(id). Note: loyalty is NOT available in vibe-coded mode.'
+    );
   }
 
   if (caps.features.hasCheckoutCustomFields) {

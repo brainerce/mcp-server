@@ -33,6 +33,8 @@ export interface StoreCapabilities {
     hasCheckoutCustomFields: boolean;
     /** True when at least one PUBLISHED Content row exists for the store. */
     hasContent?: boolean;
+    /** True when the store has an ACTIVE loyalty program. Storefront-mode only. */
+    hasLoyaltyProgram?: boolean;
   };
 }
 
