@@ -1319,6 +1319,18 @@ interface TaxEstimateResponse {
 // (CF-IPCountry / request.geo.country / etc.), NOT the request IP.`;
 
 const LOYALTY_TYPES = `// ---- Loyalty & Rewards (storefront mode only) ----
+interface LoyaltyTierSummary {
+  id: string;
+  name: string;
+  level: number;              // ordering; higher = better tier
+  pointsMultiplier: number;
+}
+
+interface LoyaltyNextTierSummary extends LoyaltyTierSummary {
+  qualificationType: 'SPEND' | 'POINTS';
+  qualificationThreshold: number;
+}
+
 interface LoyaltyStatus {
   enrolled: boolean;
   pointsBalance: number;      // redeemable points (pending earns excluded)
@@ -1328,6 +1340,10 @@ interface LoyaltyStatus {
     currencyRatio: number;    // points needed to redeem 1 unit of store currency
     status: 'DRAFT' | 'ACTIVE' | 'PAUSED';
   } | null;                   // null when the store has no loyalty program
+  tier: LoyaltyTierSummary | null;         // null if untiered / no tiers configured
+  nextTier: LoyaltyNextTierSummary | null; // null if at the top tier already
+  progressToNextTier: number; // 0..1
+  pointsToNextTier: number | null;
 }
 
 interface LoyaltyReward {
@@ -1335,16 +1351,19 @@ interface LoyaltyReward {
   name: string;
   description: string | null;
   pointsCost: number;
-  discountValue: number;      // fixed amount off, store currency
+  type: 'FIXED_DISCOUNT' | 'PERCENT_DISCOUNT';
+  discountValue: number;      // currency amount (FIXED_DISCOUNT) or 0-100 percent (PERCENT_DISCOUNT)
   minOrderAmount: number | null;
   maxUsesPerUser: number;
   isActive: boolean;
+  minTierLevel: number | null; // minimum tier level required, or null for no restriction
   createdAt: string;
   updatedAt: string;
 }
 
 interface RedeemRewardResult {
   couponCode: string;         // one-time coupon to apply at checkout
+  discountType: 'FIXED_DISCOUNT' | 'PERCENT_DISCOUNT';
   discountValue: number;
   pointsSpent: number;
   pointsBalance: number;      // remaining balance after redemption
@@ -1354,6 +1373,7 @@ interface RedeemRewardResult {
 // client.enrollInLoyalty(): Promise<LoyaltyStatus>
 // client.getAvailableRewards(): Promise<LoyaltyReward[]>
 // client.redeemLoyaltyReward(rewardId: string): Promise<RedeemRewardResult>
+// client.reportSocialShare(platform?: string): Promise<{ awarded: boolean; points: number }>
 `;
 
 /**

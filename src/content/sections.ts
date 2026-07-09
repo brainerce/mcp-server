@@ -3421,11 +3421,18 @@ Points are earned automatically by the platform when an order is paid — there 
 \`\`\`typescript
 // requires client.setCustomerToken(auth.token)
 const status = await client.getLoyaltyStatus();
-// { enrolled, pointsBalance, lifetimeEarned, program: { pointsName, currencyRatio, status } | null }
+// {
+//   enrolled, pointsBalance, lifetimeEarned,
+//   program: { pointsName, currencyRatio, status } | null,
+//   tier: { id, name, level, pointsMultiplier } | null,
+//   nextTier: { id, name, level, pointsMultiplier, qualificationType, qualificationThreshold } | null,
+//   progressToNextTier, pointsToNextTier,
+// }
 \`\`\`
 
 - \`program === null\` → the store has no loyalty program; hide the loyalty UI.
 - \`program.status !== 'ACTIVE'\` → program paused/draft; hide the loyalty UI.
+- \`tier\`/\`nextTier\` are \`null\` when the store hasn't configured tiers, or the customer hasn't qualified for one yet.
 
 ## Enroll (only if auto-enroll is off)
 
@@ -3433,19 +3440,30 @@ const status = await client.getLoyaltyStatus();
 await client.enrollInLoyalty(); // same status shape; no-op if already enrolled
 \`\`\`
 
+May grant a one-time "joined the program" bonus if configured — distinct from any account-signup bonus (granted automatically on registration, not by this call).
+
 ## Rewards & redemption
 
 \`\`\`typescript
 const rewards = await client.getAvailableRewards();
-// [{ id, name, description, pointsCost, discountValue, minOrderAmount, maxUsesPerUser, isActive }]
+// [{ id, name, description, pointsCost, type, discountValue, minOrderAmount, maxUsesPerUser, minTierLevel, isActive }]
+// Already filtered to rewards the customer's current tier qualifies for.
 
-const { couponCode, discountValue, pointsBalance } = await client.redeemLoyaltyReward(rewardId);
+const { couponCode, discountType, discountValue, pointsBalance } =
+  await client.redeemLoyaltyReward(rewardId);
 await client.applyCoupon(cartId, couponCode); // applies via the normal coupon engine
 \`\`\`
 
-- \`redeemLoyaltyReward\` mints a one-time fixed-amount coupon (\`usageLimit: 1\`). Apply it with the normal \`applyCoupon\` flow.
-- Throws if the customer has insufficient points. If minting fails, points are refunded automatically.
+- \`reward.type\` is \`'FIXED_DISCOUNT'\` (currency amount) or \`'PERCENT_DISCOUNT'\` (0-100 percent) — the redeem result's \`discountType\` matches.
+- \`redeemLoyaltyReward\` mints a one-time coupon (\`usageLimit: 1\`). Apply it with the normal \`applyCoupon\` flow.
+- Throws if the customer has insufficient points, or their tier is below \`reward.minTierLevel\`. If minting fails, points are refunded automatically.
 - Disable a reward's redeem button when \`pointsBalance < reward.pointsCost\`.
+
+## Social share (optional)
+
+\`\`\`typescript
+await client.reportSocialShare('instagram'); // platform optional, self-reported, once per customer
+\`\`\`
 `;
 }
 
