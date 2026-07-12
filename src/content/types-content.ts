@@ -1344,6 +1344,24 @@ interface LoyaltyStatus {
   nextTier: LoyaltyNextTierSummary | null; // null if at the top tier already
   progressToNextTier: number; // 0..1
   pointsToNextTier: number | null;
+  referralCode?: string | null;            // member's share code; null when referrals disabled / not enrolled
+  referralWelcomeCoupon?: {                // unused welcome coupon from signing up via a referral link
+    code: string;
+    type: string;                          // 'PERCENTAGE' | 'FIXED_AMOUNT'
+    value: number;
+  } | null;
+}
+
+// Public referral-link lookup — NO customerToken needed (safe pre-signup)
+interface ReferralInfo {
+  valid: boolean;                          // false for unknown/disabled codes
+  referrerFirstName: string | null;        // for "Jane sent you a gift" copy — no other PII
+  reward: {
+    name: string;
+    type: 'FIXED_DISCOUNT' | 'PERCENT_DISCOUNT';
+    value: number;
+    minOrderAmount: number | null;
+  } | null;
 }
 
 interface LoyaltyReward {
@@ -1374,6 +1392,9 @@ interface RedeemRewardResult {
 // client.getAvailableRewards(): Promise<LoyaltyReward[]>
 // client.redeemLoyaltyReward(rewardId: string): Promise<RedeemRewardResult>
 // client.reportSocialShare(platform?: string): Promise<{ awarded: boolean; points: number }>
+// client.getReferralInfo(code: string): Promise<ReferralInfo>   // PUBLIC — no customerToken
+// Referral signup: client.registerCustomer({ ..., referralCode })
+// Birthday gift data: client.updateMyProfile({ birthMonth, birthDay })  // 1-12 / 1-31, no year, both together
 `;
 
 /**

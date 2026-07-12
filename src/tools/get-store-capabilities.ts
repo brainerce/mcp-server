@@ -80,6 +80,18 @@ function formatCapabilities(caps: StoreCapabilities): string {
       ? '✅ Loyalty program active (points & rewards — storefront-mode only)'
       : '❌ No loyalty program'
   );
+  if (caps.features.hasLoyaltyProgram) {
+    lines.push(
+      caps.features.hasReferralProgram
+        ? '✅ Referral program enabled (share codes + welcome reward — storefront-mode only)'
+        : '❌ Referral program not enabled'
+    );
+    lines.push(
+      caps.features.hasBirthdayRewards
+        ? '✅ Birthday gifts enabled (set birthMonth/birthDay via updateMyProfile)'
+        : '❌ Birthday gifts not enabled'
+    );
+  }
 
   lines.push('');
 

@@ -35,6 +35,10 @@ export interface StoreCapabilities {
     hasContent?: boolean;
     /** True when the store has an ACTIVE loyalty program. Storefront-mode only. */
     hasLoyaltyProgram?: boolean;
+    /** True when the loyalty program has the referral program enabled. Storefront-mode only. */
+    hasReferralProgram?: boolean;
+    /** True when the loyalty program has birthday gifts enabled. */
+    hasBirthdayRewards?: boolean;
   };
 }
 

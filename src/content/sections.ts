@@ -3464,6 +3464,43 @@ await client.applyCoupon(cartId, couponCode); // applies via the normal coupon e
 \`\`\`typescript
 await client.reportSocialShare('instagram'); // platform optional, self-reported, once per customer
 \`\`\`
+
+## Referrals (when the store enables them)
+
+\`getLoyaltyStatus()\` also returns \`referralCode\` (the member's share code, null when referrals are disabled or the customer isn't enrolled) and \`referralWelcomeCoupon\` (the still-unused welcome coupon this customer got for signing up via a referral link).
+
+\`\`\`typescript
+// 1. Referrer: build a share link around their code.
+const { referralCode } = await client.getLoyaltyStatus();
+const shareUrl = \`https://your-store.com/?ref=\${referralCode}\`;
+
+// 2. Landing page: PUBLIC lookup — no customerToken needed.
+const info = await client.getReferralInfo(refFromQuery);
+// { valid, referrerFirstName, reward: { name, type, value, minOrderAmount } | null }
+if (info.valid) {
+  // "Jane sent you a gift: 10% off your first order"
+}
+
+// 3. Registration: pass the code — invalid codes never fail registration
+// (validated asynchronously server-side with fraud checks).
+await client.registerCustomer({ email, password, referralCode: refFromQuery });
+
+// 4. Show the referee their welcome coupon after login:
+const { referralWelcomeCoupon } = await client.getLoyaltyStatus();
+if (referralWelcomeCoupon) {
+  await client.applyCoupon(cartId, referralWelcomeCoupon.code);
+}
+\`\`\`
+
+The referrer earns a points bonus after the referee's first qualifying order (held through the program's pending window, like order points). Everything server-side — no storefront earn calls.
+
+## Birthday gifts (when the store enables them)
+
+No dedicated calls — collect \`birthMonth\`/\`birthDay\` (1-12 / 1-31, **no year**, must be sent together) via \`updateMyProfile()\` and the platform emails a one-time gift coupon ahead of the customer's birthday.
+
+\`\`\`typescript
+await client.updateMyProfile({ birthMonth: 4, birthDay: 17 });
+\`\`\`
 `;
 }
 
