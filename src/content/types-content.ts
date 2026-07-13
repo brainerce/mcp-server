@@ -298,6 +298,7 @@ interface Checkout {
   appliedSurcharges?: Array<{ key: string; name: string; value: unknown; amount: string }> | null;
   customFieldValues?: Record<string, unknown> | null;
   couponCode?: string | null;
+  notes?: string | null;  // Order-level shopper note — copied onto the order at completion
   lineItems: CheckoutLineItem[];  // Use THIS for order summary, NOT cart.items!
   itemCount: number;
   availableShippingRates?: ShippingRate[];
@@ -366,6 +367,7 @@ interface SetShippingAddressDto {
   postalCode: string;
   country: string;
   phone?: string;
+  notes?: string;     // Order notes textarea — include one on checkout by default! Max 2000 chars, lands on the order
 }
 
 interface CreateCheckoutDto {

@@ -225,7 +225,7 @@ async function startCheckout() {
 2. Customer optionally applies coupon on cart page → \`applyCoupon(cartId, code)\`
 3. Detect payment providers → \`getPaymentProviders()\`
 4. Start checkout session (\`startGuestCheckout()\` or \`createCheckout()\`)
-5. Set shipping address (includes required email) → \`setShippingAddress()\`
+5. Set shipping address (includes required email) → \`setShippingAddress()\` — also pass \`notes\` from the **"Order notes" textarea that every checkout page should include by default** (optional field, max 2000 chars; lands on the order for the merchant)
 6. Select shipping method → \`selectShippingMethod()\`
 6b. (Optional) Set checkout custom fields → \`setCheckoutCustomFields()\` — surcharges auto-calculated
 7. Create payment intent → \`createPaymentIntent()\` → returns \`{ clientSecret, provider }\`
@@ -247,6 +247,8 @@ function CheckoutPage() {
   const [checkout, setCheckout] = useState<Checkout | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  // Optional "Order notes" textarea — render it on the checkout page by default
+  const [orderNotes, setOrderNotes] = useState('');
 
   useEffect(() => { startCheckout(); }, []);
 
@@ -281,6 +283,7 @@ function CheckoutPage() {
         postalCode: cart.shippingAddress.postalCode,
         country: cart.shippingAddress.country,
         phone: cart.shippingAddress.phone,
+        notes: orderNotes || undefined,  // from the "Order notes" textarea — include one by default
       });
       setCheckout(checkoutData);
 
