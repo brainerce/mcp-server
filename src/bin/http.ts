@@ -1,5 +1,4 @@
 import { createServer as createHttpServer, IncomingMessage, ServerResponse } from 'node:http';
-import { timingSafeEqual } from 'node:crypto';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { SSEServerTransport } from '@modelcontextprotocol/sdk/server/sse.js';
 import { createServer } from '../server.js';
@@ -13,39 +12,22 @@ const SESSION_MAX_AGE_MS = 4 * 60 * 60 * 1000;
 
 // ── Security configuration ──────────────────────────────────────────────
 //
-// AI-03 hardening (2026-05-20):
-//   1. Per-token Bearer auth (env-driven, timing-safe compare).
-//   2. Allow-listed CORS origins (no wildcard in production).
-//   3. Per-IP rate limit (in-memory token bucket).
-//   4. Request body size cap (rejects oversized payloads).
-//
-// Operator follow-up: set MCP_AUTH_TOKENS and MCP_ALLOWED_ORIGINS in
-// Coolify before redeploying the MCP service.
+// AI-03 hardening (2026-05-20), public-access rework (2026-07-13):
+// This server is a PUBLIC documentation oracle — everything behind it is
+// public data (static docs + public /api/vc/* endpoints), so it runs
+// without authentication by design. The defenses are anti-abuse only:
+//   1. Allow-listed CORS origins (no wildcard in production).
+//   2. Per-IP rate limit (in-memory token bucket, CF-Connecting-IP aware).
+//   3. Request body size cap (rejects oversized payloads).
+//   4. SSE session caps (global + per-IP) and lifetime limit.
+//   5. Header/request timeouts (slowloris).
 
 const NODE_ENV = process.env.NODE_ENV || 'development';
 const IS_DEV = NODE_ENV === 'development';
 
-// Per-token Bearer auth — tokens are minted out-of-band (e.g., via dashboard)
-// and provided as a comma-separated list in MCP_AUTH_TOKENS. The expected
-// shape is `mcp_<entropy>` but we don't enforce the prefix — we just compare
-// the full string in constant time.
-const AUTH_TOKENS: Buffer[] = (process.env.MCP_AUTH_TOKENS || '')
-  .split(',')
-  .map((t) => t.trim())
-  .filter((t) => t.length > 0)
-  .map((t) => Buffer.from(t, 'utf8'));
-
-if (AUTH_TOKENS.length === 0 && !IS_DEV) {
-  // Fail-fast in production / staging — never run an unauthenticated MCP.
-  console.error(
-    'FATAL: MCP_AUTH_TOKENS is not set. The MCP HTTP server must run with at least one Bearer token in non-development environments.\n' +
-      'Mint a token (e.g., `mcp_<random>`) via the dashboard and add it (comma-separated) to MCP_AUTH_TOKENS.'
-  );
-  process.exit(1);
-}
-if (AUTH_TOKENS.length === 0 && IS_DEV) {
-  console.warn(
-    'WARN: MCP_AUTH_TOKENS is not set. Running in development mode — any non-empty Bearer token will be accepted.'
+if (process.env.MCP_AUTH_TOKENS) {
+  console.info(
+    'NOTE: MCP_AUTH_TOKENS is set but ignored — the docs MCP server is public by design. The env var can be removed.'
   );
 }
 
@@ -63,78 +45,37 @@ const LOCALHOST_ORIGIN_RE = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 // MCP package dependency-free).
 const RATE_LIMIT_WINDOW_MS = parseInt(process.env.MCP_RATE_LIMIT_WINDOW_MS || '60000', 10);
 const RATE_LIMIT_MAX = parseInt(process.env.MCP_RATE_LIMIT_MAX || '60', 10);
+// Hard cap on tracked IPs so header-spoofed floods can't grow the map
+// unboundedly. When hit, the map is reset (brief counter amnesty is an
+// acceptable trade for bounded memory).
+const RATE_BUCKETS_MAX = parseInt(process.env.MCP_RATE_BUCKETS_MAX || '20000', 10);
 const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+
+// SSE session caps — each open session pins a socket, a keep-alive timer and
+// an MCP server instance for up to 4 hours, so both totals must be bounded.
+const MAX_SSE_SESSIONS = parseInt(process.env.MCP_MAX_SSE_SESSIONS || '500', 10);
+const MAX_SSE_SESSIONS_PER_IP = parseInt(process.env.MCP_MAX_SSE_SESSIONS_PER_IP || '5', 10);
 
 // JSON body cap — MCP tool calls are small; 100KB is generous.
 const MAX_BODY_BYTES = parseInt(process.env.MCP_MAX_BODY_BYTES || String(100 * 1024), 10);
 
 /**
- * Timing-safe equality on two Buffers of potentially different lengths.
- * `crypto.timingSafeEqual` throws on length mismatch, so we normalize first.
- */
-function safeEqual(a: Buffer, b: Buffer): boolean {
-  if (a.length !== b.length) {
-    // Still do a fixed-length compare so we don't short-circuit on length.
-    const max = Math.max(a.length, b.length);
-    const ax = Buffer.alloc(max);
-    const bx = Buffer.alloc(max);
-    a.copy(ax);
-    b.copy(bx);
-    timingSafeEqual(ax, bx);
-    return false;
-  }
-  return timingSafeEqual(a, b);
-}
-
-/**
- * Authenticate a request via `Authorization: Bearer <token>`.
- * Returns true if authorized; writes a 401 and returns false otherwise.
- */
-function authenticate(req: IncomingMessage, res: ServerResponse): boolean {
-  const header = req.headers['authorization'];
-  if (typeof header !== 'string' || !header.toLowerCase().startsWith('bearer ')) {
-    writeJson(res, 401, {
-      error: 'Missing or malformed Authorization header. Expected: Bearer <token>.',
-    });
-    return false;
-  }
-  const presented = header.slice(7).trim();
-  if (presented.length === 0) {
-    writeJson(res, 401, { error: 'Empty Bearer token.' });
-    return false;
-  }
-
-  // Dev fallback: when no tokens are configured, accept any non-empty
-  // token (warning was already logged at startup).
-  if (AUTH_TOKENS.length === 0 && IS_DEV) {
-    return true;
-  }
-
-  const presentedBuf = Buffer.from(presented, 'utf8');
-  // Compare against every configured token in constant time — short-circuiting
-  // on the first match would still be OK (the leaked bit is "the i-th token
-  // matched"), but we accumulate so total work is independent of order.
-  let matched = false;
-  for (const token of AUTH_TOKENS) {
-    if (safeEqual(presentedBuf, token)) {
-      matched = true;
-    }
-  }
-  if (!matched) {
-    writeJson(res, 401, { error: 'Invalid Bearer token.' });
-    return false;
-  }
-  return true;
-}
-
-/**
- * Resolve the client IP. Trusts a single hop of X-Forwarded-For when present
- * (Coolify/Traefik fronts the MCP service). Falls back to socket address.
+ * Resolve the client IP. Prefers CF-Connecting-IP (set by Cloudflare and not
+ * client-forgeable when traffic enters through the proxy), then the RIGHTMOST
+ * X-Forwarded-For entry (appended by our own Traefik, unlike the leftmost
+ * which the client controls). Falls back to socket address. A spoofed value
+ * only splits the attacker across buckets — memory stays bounded via
+ * RATE_BUCKETS_MAX.
  */
 function clientIp(req: IncomingMessage): string {
+  const cf = req.headers['cf-connecting-ip'];
+  if (typeof cf === 'string' && cf.length > 0) {
+    return cf.trim();
+  }
   const xff = req.headers['x-forwarded-for'];
   if (typeof xff === 'string' && xff.length > 0) {
-    return xff.split(',')[0]!.trim();
+    const parts = xff.split(',');
+    return parts[parts.length - 1]!.trim();
   }
   return req.socket.remoteAddress || 'unknown';
 }
@@ -149,6 +90,9 @@ function rateLimit(req: IncomingMessage, res: ServerResponse): boolean {
   const bucket = rateBuckets.get(ip);
 
   if (!bucket || bucket.resetAt <= now) {
+    if (rateBuckets.size >= RATE_BUCKETS_MAX) {
+      rateBuckets.clear();
+    }
     rateBuckets.set(ip, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
     return true;
   }
@@ -304,12 +248,9 @@ async function main() {
       return;
     }
 
-    // Enforce rate limit before authentication so unauthenticated floods
-    // are cheap to reject.
+    // Public server — no authentication. Rate limit everything except
+    // /health so floods are cheap to reject.
     if (!rateLimit(req, res)) return;
-
-    // Authenticate every non-health, non-OPTIONS request.
-    if (!authenticate(req, res)) return;
 
     // ── Streamable HTTP (modern) ── /mcp ───────────────────────────────
     if (req.url === '/mcp') {
@@ -333,6 +274,22 @@ async function main() {
 
     // GET /sse → establish SSE stream
     if (req.url === '/sse' && req.method === 'GET') {
+      // Session caps — open SSE streams are the most expensive resource on
+      // this server (socket + timer + MCP instance for up to 4h each).
+      if (sseSessions.size >= MAX_SSE_SESSIONS) {
+        writeJson(res, 503, { error: 'Server at capacity. Try again later.' });
+        return;
+      }
+      const ip = clientIp(req);
+      let ownedByIp = 0;
+      for (const session of sseSessions.values()) {
+        if (session.ip === ip) ownedByIp += 1;
+      }
+      if (ownedByIp >= MAX_SSE_SESSIONS_PER_IP) {
+        writeJson(res, 429, { error: 'Too many concurrent sessions from this address.' });
+        return;
+      }
+
       try {
         // Tell reverse proxies (Caddy/Traefik/Nginx) not to buffer SSE streams
         res.setHeader('X-Accel-Buffering', 'no');
@@ -360,6 +317,7 @@ async function main() {
           res,
           keepAliveTimer,
           createdAt: Date.now(),
+          ip,
         });
 
         transport.onclose = () => {
@@ -453,19 +411,26 @@ async function main() {
   process.on('SIGTERM', () => shutdown('SIGTERM'));
   process.on('SIGINT', () => shutdown('SIGINT'));
 
+  // Slowloris protection: bound how long a client may take to send headers
+  // and the full request. Response streaming (SSE) is unaffected — these
+  // timers only cover request reception.
+  httpServer.headersTimeout = 15_000;
+  httpServer.requestTimeout = 60_000;
+
   httpServer.listen(PORT, () => {
     console.info(`Brainerce MCP server running on http://localhost:${PORT}`);
     console.info(`  Streamable HTTP: http://localhost:${PORT}/mcp`);
     console.info(`  Legacy SSE:      http://localhost:${PORT}/sse`);
     console.info(`  Health check:    http://localhost:${PORT}/health`);
-    console.info(
-      `  Auth tokens:     ${AUTH_TOKENS.length} configured${AUTH_TOKENS.length === 0 && IS_DEV ? ' (dev: any non-empty Bearer accepted)' : ''}`
-    );
+    console.info('  Auth:            none (public docs server)');
     console.info(
       `  CORS:            ${ALLOWED_ORIGINS.length} allow-listed origin(s)${IS_DEV ? ' + localhost (dev)' : ''}`
     );
     console.info(
       `  Rate limit:      ${RATE_LIMIT_MAX} req / ${Math.round(RATE_LIMIT_WINDOW_MS / 1000)}s per IP`
+    );
+    console.info(
+      `  SSE sessions:    max ${MAX_SSE_SESSIONS} total, ${MAX_SSE_SESSIONS_PER_IP} per IP`
     );
     console.info(`  Max body:        ${MAX_BODY_BYTES} bytes`);
   });
@@ -476,6 +441,7 @@ interface SseSession {
   res: ServerResponse;
   keepAliveTimer: ReturnType<typeof setInterval>;
   createdAt: number;
+  ip: string;
 }
 
 main().catch((error) => {
