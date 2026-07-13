@@ -2602,6 +2602,7 @@ dashboard or the admin SDK).
 
 \`\`\`typescript
 // Publish to a specific vibe-coded site (admin mode):
+await admin.publishProductToSalesChannel('prod_id', 'vc_conn_id');
 await admin.publishCategoryToVibeCodedSite('cat_id', 'conn_id');
 await admin.publishTagToVibeCodedSite('tag_id', 'conn_id');
 await admin.publishBrandToVibeCodedSite('brand_id', 'conn_id');
