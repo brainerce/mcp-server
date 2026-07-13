@@ -2263,7 +2263,22 @@ function OrderConfirmation() {
 
 **Common mistake:** Don't just check URL params and show success immediately!
 You MUST call \`waitForOrder(checkoutId)\` to verify the order was created.
-Also call \`handlePaymentSuccess(checkoutId)\` to clear purchased items from the cart.`;
+Also call \`handlePaymentSuccess(checkoutId)\` to clear purchased items from the cart.
+
+### Optional: render full order details on the confirmation page
+
+Want a richer thank-you page (items, shipping address, totals, the shopper's
+order note)? After \`waitForOrder\` succeeds, fetch the full buyer-safe order —
+works for guests too (possession of the checkout id is the credential):
+
+\`\`\`typescript
+const order = await client.getOrderByCheckout(checkoutId);
+// order.items, order.shippingAddress, order.notes, order.subtotal,
+// order.shippingAmount, order.taxAmount / order.taxBreakdown, order.totalAmount
+\`\`\`
+
+Render whatever subset fits your design — same field shapes as the buyer
+order-history view (see "Buyer order view" section).`;
 }
 
 // ---------------------------------------------------------------------------
