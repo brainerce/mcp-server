@@ -1,0 +1,20 @@
+{
+  "name": "brainerce-mcp",
+  "displayName": "Brainerce",
+  "description": "Framework-agnostic domain knowledge for building on Brainerce, a headless commerce platform — SDK reference, type definitions, business-flow sequencing, critical rules, and a store's live capabilities. Does not generate boilerplate; works with whatever frontend framework the project already uses.",
+  "version": "3.12.4",
+  "author": {
+    "name": "Brainerce Inc.",
+    "url": "https://brainerce.com"
+  },
+  "homepage": "https://brainerce.com",
+  "repository": "https://github.com/brainerce/mcp-server",
+  "license": "MIT",
+  "keywords": [
+    "brainerce",
+    "ecommerce",
+    "mcp",
+    "model-context-protocol",
+    "vibe-coding"
+  ]
+}
